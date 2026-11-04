@@ -1,0 +1,322 @@
+From aaf771fa0170a74b49f4170442f18a62aa390755 Mon Sep 17 00:00:00 2001
+From: ayiejosh <132535860+ayiejosh@users.noreply.github.com>
+Date: Thu, 5 Nov 2026 04:23:17 +0800
+Subject: [PATCH] drm/imagination: add TIMESTAMP job type for Vulkan/GL
+ timestamp queries
+
+Add DRM_PVR_JOB_TYPE_TIMESTAMP to the UAPI: a job submitted on a compute
+context whose 24-byte client stream carries two 64-bit device virtual
+addresses {timestamp_addr, avail_addr}. The kernel validates both against
+the context's VM (8/4-byte alignment, same GEM object covers each write),
+holds GEM references until the job is released, forwards the firmware CCB
+command RGXFWIF_CCB_CMD_TYPE_VK_TIMESTAMP (223) with the 16-byte payload and
+maps the job onto the context's compute queue (firmware DM CDM).
+
+UNVERIFIED: this job type cannot be verified on the current open-ABI
+firmware image. powervr/rogue_36.56.104.183_v1.fw sha256 1db1c399c17401d1f79d46c880db81c724d748c784d4639433b076aba2f9c0d2 (FW v1.1 build 6976702 OS).
+The open firmware does not implement CCB command 223 (it takes the generic
+"Unknown Client CCB Command" forward path, no VK Timestamp SF event) and its
+classic PRE/POST timestamp commands write 8-byte zero values, so timestamps
+are never written. The vendor closed-ABI firmware does support the command
+(M0 capture: real 512 ns/tick deltas) but the open KMD rejects that image
+(no OPEN_SOURCE flag in its info header). Included in the PR record for
+review as unverified/pending firmware; not enabled by default because the
+driver cannot advertise a usable timestamp source on this firmware.
+
+Evidence: open-perf/tasks/T-2026-11-03-daily/runs/obj3b-timestamp/FW-TRACE-FINDING.md
+---
+ include/uapi/drm/pvr_drm.h | 13 +++++++
+ pvr_context.h              |  2 +
+ pvr_job.c                  | 80 +++++++++++++++++++++++++++++++++++++-
+ pvr_job.h                  | 12 ++++++
+ pvr_queue.c                |  4 +-
+ pvr_rogue_fwif.h           |  4 ++
+ pvr_rogue_fwif_client.h    | 11 ++++++
+ pvr_stream.h               |  1 +
+ pvr_stream_defs.c          | 16 ++++++++
+ pvr_stream_defs.h          |  1 +
+ 10 files changed, 141 insertions(+), 3 deletions(-)
+
+diff --git a/include/uapi/drm/pvr_drm.h b/include/uapi/drm/pvr_drm.h
+index ccf6c21..54e5429 100644
+--- a/include/uapi/drm/pvr_drm.h
++++ b/include/uapi/drm/pvr_drm.h
+@@ -1210,6 +1210,19 @@ enum drm_pvr_job_type {
+ 
+ 	/** @DRM_PVR_JOB_TYPE_TRANSFER_FRAG: Job type is a fragment transfer. */
+ 	DRM_PVR_JOB_TYPE_TRANSFER_FRAG,
++
++	/**
++	 * @DRM_PVR_JOB_TYPE_TIMESTAMP: Job writes a GPU timestamp.
++	 *
++	 * The job is submitted on a compute context and its command stream is
++	 * two little-endian 64-bit device virtual addresses
++	 * (``struct { __u64 timestamp_addr; __u64 avail_addr; }``), both mapped
++	 * in the context's VM context. The firmware writes the timestamp at
++	 * @timestamp_addr (8 bytes, 8-byte aligned) and the availability flag at
++	 * @avail_addr (4 bytes, 4-byte aligned). The job's done fence signals
++	 * once the firmware has processed the command.
++	 */
++	DRM_PVR_JOB_TYPE_TIMESTAMP,
+ };
+ 
+ /**
+diff --git a/pvr_context.h b/pvr_context.h
+index 07afa17..2078cc1 100644
+--- a/pvr_context.h
++++ b/pvr_context.h
+@@ -102,6 +102,8 @@ pvr_context_get_queue_for_job(struct pvr_context *ctx, enum drm_pvr_job_type typ
+ 		return ctx->type == DRM_PVR_CTX_TYPE_COMPUTE ? ctx->queues.compute : NULL;
+ 	case DRM_PVR_JOB_TYPE_TRANSFER_FRAG:
+ 		return ctx->type == DRM_PVR_CTX_TYPE_TRANSFER_FRAG ? ctx->queues.transfer : NULL;
++	case DRM_PVR_JOB_TYPE_TIMESTAMP:
++		return ctx->type == DRM_PVR_CTX_TYPE_COMPUTE ? ctx->queues.compute : NULL;
+ 	}
+ 
+ 	return NULL;
+diff --git a/pvr_job.c b/pvr_job.c
+index d1d2dfb..0f4027b 100644
+--- a/pvr_job.c
++++ b/pvr_job.c
+@@ -14,6 +14,7 @@
+ #include "pvr_stream.h"
+ #include "pvr_stream_defs.h"
+ #include "pvr_sync.h"
++#include "pvr_vm.h"
+ 
+ #include <drm/drm_exec.h>
+ #include <drm/drm_gem.h>
+@@ -29,12 +30,16 @@ static void pvr_job_release(struct kref *kref)
+ 	pvr_hwrt_data_put(job->hwrt);
+ 	pvr_context_put(job->ctx);
+ 
++	if (job->timestamp_ts_obj)
++		pvr_gem_object_put(job->timestamp_ts_obj);
++	if (job->timestamp_avail_obj)
++		pvr_gem_object_put(job->timestamp_avail_obj);
++
+ 	WARN_ON(job->paired_job);
+ 	WARN_ON(job->chained_job);
+ 
+ 	pvr_queue_job_cleanup(job);
+ 	pvr_job_release_pm_ref(job);
+-
+ 	kfree(job->cmd);
+ 	kfree(job);
+ }
+@@ -273,6 +278,76 @@ pvr_transfer_job_fw_cmd_init(struct pvr_job *job,
+ 	return 0;
+ }
+ 
++/*
++ * Validate one firmware-written timestamp address: it must be a device virtual
++ * address mapped in the job's VM context, aligned and large enough for the
++ * firmware's write.
++ */
++static int
++pvr_timestamp_check_addr(struct pvr_job *job, u64 addr, u32 align, u32 size,
++			 struct pvr_gem_object **obj_out)
++{
++	struct pvr_gem_object *begin, *end;
++
++	if (!IS_ALIGNED(addr, align))
++		return -EINVAL;
++
++	begin = pvr_vm_find_gem_object(job->ctx->vm_ctx, addr, NULL, NULL);
++	if (!begin)
++		return -EINVAL;
++
++	/* The firmware writes @size bytes at @addr: make sure the last byte is in
++	 * the same buffer (a VA range can be mapped in several mappings of one BO).
++	 */
++	end = pvr_vm_find_gem_object(job->ctx->vm_ctx, addr + size - 1, NULL, NULL);
++	if (!end || end != begin) {
++		if (end)
++			pvr_gem_object_put(end);
++		pvr_gem_object_put(begin);
++		return -EINVAL;
++	}
++	pvr_gem_object_put(end);
++
++	*obj_out = begin;
++	return 0;
++}
++
++static int
++pvr_timestamp_job_fw_cmd_init(struct pvr_job *job,
++			      struct drm_pvr_job *args)
++{
++	const struct rogue_fwif_cmd_timestamp *cmd;
++	int err;
++
++	if (args->flags)
++		return -EINVAL;
++
++	if (job->ctx->type != DRM_PVR_CTX_TYPE_COMPUTE)
++		return -EINVAL;
++
++	job->fw_ccb_cmd_type = ROGUE_FWIF_CCB_CMD_TYPE_VK_TIMESTAMP;
++	err = pvr_fw_cmd_init(job->pvr_dev, job, &pvr_cmd_timestamp_stream,
++			      args->cmd_stream, args->cmd_stream_len);
++	if (err)
++		return err;
++
++	cmd = job->cmd;
++	err = pvr_timestamp_check_addr(job, cmd->timestamp_addr, sizeof(u64), sizeof(u64),
++				       &job->timestamp_ts_obj);
++	if (err)
++		return err;
++
++	err = pvr_timestamp_check_addr(job, cmd->avail_addr, sizeof(u32), sizeof(u32),
++				       &job->timestamp_avail_obj);
++	if (err) {
++		pvr_gem_object_put(job->timestamp_ts_obj);
++		job->timestamp_ts_obj = NULL;
++		return err;
++	}
++
++	return 0;
++}
++
+ static int
+ pvr_job_fw_cmd_init(struct pvr_job *job,
+ 		    struct drm_pvr_job *args)
+@@ -290,6 +365,9 @@ pvr_job_fw_cmd_init(struct pvr_job *job,
+ 	case DRM_PVR_JOB_TYPE_TRANSFER_FRAG:
+ 		return pvr_transfer_job_fw_cmd_init(job, args);
+ 
++	case DRM_PVR_JOB_TYPE_TIMESTAMP:
++		return pvr_timestamp_job_fw_cmd_init(job, args);
++
+ 	default:
+ 		return -EINVAL;
+ 	}
+diff --git a/pvr_job.h b/pvr_job.h
+index 004798a..5e37242 100644
+--- a/pvr_job.h
++++ b/pvr_job.h
+@@ -95,6 +95,18 @@ struct pvr_job {
+ 	/** @hwrt: HWRT object. Will be NULL for compute and transfer jobs. */
+ 	struct pvr_hwrt_data *hwrt;
+ 
++	/**
++	 * @timestamp_ts_obj: Buffer holding the timestamp value written by the firmware
++	 * for a %DRM_PVR_JOB_TYPE_TIMESTAMP job (held until the job is released).
++	 */
++	struct pvr_gem_object *timestamp_ts_obj;
++
++	/**
++	 * @timestamp_avail_obj: Buffer holding the availability flag written by the
++	 * firmware for a %DRM_PVR_JOB_TYPE_TIMESTAMP job.
++	 */
++	struct pvr_gem_object *timestamp_avail_obj;
++
+ 	/**
+ 	 * @has_pm_ref: True if the job has a power ref, thus forcing the GPU to stay on until
+ 	 * the job is done.
+diff --git a/pvr_queue.c b/pvr_queue.c
+index e11220a..abb1fa7 100644
+--- a/pvr_queue.c
++++ b/pvr_queue.c
+@@ -796,8 +796,8 @@ static void pvr_queue_write_job_to_cccb(struct pvr_job *job, bool fence_only)
+ 	}
+ 
+ 	/* Submit job to FW */
+-	pvr_cccb_write_command_with_header(cccb, job->fw_ccb_cmd_type, job->cmd_len, job->cmd,
+-					   job->id, job->id);
++	pvr_cccb_write_command_with_header(cccb, job->fw_ccb_cmd_type, job->cmd_len,
++					   job->cmd, job->id, job->id);
+ 
+ 	/* Signal the job fence. */
+ 	pvr_fw_object_get_fw_addr(queue->timeline_ufo.fw_obj, &ufos[0].addr);
+diff --git a/pvr_rogue_fwif.h b/pvr_rogue_fwif.h
+index 172886b..b010aed 100644
+--- a/pvr_rogue_fwif.h
++++ b/pvr_rogue_fwif.h
+@@ -1547,6 +1547,10 @@ struct rogue_fwif_workest_fwccb_cmd {
+ 	(219U | ROGUE_CMD_MAGIC_DWORD_SHIFTED)
+ 
+ #define ROGUE_FWIF_CCB_CMD_TYPE_PADDING (221U | ROGUE_CMD_MAGIC_DWORD_SHIFTED)
++/* Process a Vulkan timestamp: writes a GPU timestamp and an availability flag
++ * to the two device virtual addresses in the command payload. */
++#define ROGUE_FWIF_CCB_CMD_TYPE_VK_TIMESTAMP \
++	(223U | ROGUE_CMD_MAGIC_DWORD_SHIFTED | ROGUE_CCB_TYPE_TASK)
+ 
+ struct rogue_fwif_workest_kick_data {
+ 	/* Index for the KM Workload estimation return data array */
+diff --git a/pvr_rogue_fwif_client.h b/pvr_rogue_fwif_client.h
+index 6e22440..b9a823f 100644
+--- a/pvr_rogue_fwif_client.h
++++ b/pvr_rogue_fwif_client.h
+@@ -85,6 +85,17 @@
+ /*!< Use single core in a multi core setup. */
+ #define ROGUE_TRANSFER_FLAGS_SINGLE_CORE BIT_MASK(1)
+ 
++/*
++ * Command payload of a Vulkan timestamp kick (ROGUE_FWIF_CCB_CMD_TYPE_VK_TIMESTAMP).
++ * Both addresses are device virtual addresses of buffers mapped in the job's VM
++ * context; the firmware writes an 8-byte timestamp at @timestamp_addr and a
++ * 4-byte availability flag at @avail_addr.
++ */
++struct rogue_fwif_cmd_timestamp {
++	u64 timestamp_addr;
++	u64 avail_addr;
++};
++
+ /*
+  ************************************************
+  * Parameter/HWRTData control structures.
+diff --git a/pvr_stream.h b/pvr_stream.h
+index d92acb3..fbc7eee 100644
+--- a/pvr_stream.h
++++ b/pvr_stream.h
+@@ -17,6 +17,7 @@ enum pvr_stream_type {
+ 	PVR_STREAM_TYPE_FRAG,
+ 	PVR_STREAM_TYPE_COMPUTE,
+ 	PVR_STREAM_TYPE_TRANSFER,
++	PVR_STREAM_TYPE_TIMESTAMP,
+ 	PVR_STREAM_TYPE_STATIC_RENDER_CONTEXT,
+ 	PVR_STREAM_TYPE_STATIC_COMPUTE_CONTEXT,
+ 
+diff --git a/pvr_stream_defs.c b/pvr_stream_defs.c
+index f8bd1a8..06e6bd7 100644
+--- a/pvr_stream_defs.c
++++ b/pvr_stream_defs.c
+@@ -269,6 +269,22 @@ const struct pvr_stream_cmd_defs pvr_cmd_transfer_stream = {
+ 	.dest_size = sizeof(struct rogue_fwif_cmd_transfer),
+ };
+ 
++static const struct pvr_stream_def rogue_fwif_cmd_timestamp_stream[] = {
++	PVR_STREAM_DEF(rogue_fwif_cmd_timestamp, timestamp_addr, 64),
++	PVR_STREAM_DEF(rogue_fwif_cmd_timestamp, avail_addr, 64),
++};
++
++const struct pvr_stream_cmd_defs pvr_cmd_timestamp_stream = {
++	.type = PVR_STREAM_TYPE_TIMESTAMP,
++
++	.main_stream = rogue_fwif_cmd_timestamp_stream,
++	.main_stream_len = ARRAY_SIZE(rogue_fwif_cmd_timestamp_stream),
++
++	.ext_nr_headers = 0,
++
++	.dest_size = sizeof(struct rogue_fwif_cmd_timestamp),
++};
++
+ static const struct pvr_stream_def rogue_fwif_static_render_context_state_stream[] = {
+ 	PVR_STREAM_DEF(rogue_fwif_geom_registers_caswitch,
+ 		       geom_reg_vdm_context_state_base_addr, 64),
+diff --git a/pvr_stream_defs.h b/pvr_stream_defs.h
+index f33b821..b1de504 100644
+--- a/pvr_stream_defs.h
++++ b/pvr_stream_defs.h
+@@ -10,6 +10,7 @@ extern const struct pvr_stream_cmd_defs pvr_cmd_geom_stream;
+ extern const struct pvr_stream_cmd_defs pvr_cmd_frag_stream;
+ extern const struct pvr_stream_cmd_defs pvr_cmd_compute_stream;
+ extern const struct pvr_stream_cmd_defs pvr_cmd_transfer_stream;
++extern const struct pvr_stream_cmd_defs pvr_cmd_timestamp_stream;
+ extern const struct pvr_stream_cmd_defs pvr_static_render_context_state_stream;
+ extern const struct pvr_stream_cmd_defs pvr_static_compute_context_state_stream;
+ 
+-- 
+2.47.3
+
