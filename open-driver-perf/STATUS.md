@@ -14,9 +14,11 @@ PERF-PARITY-STATUS.md, `tools/desktop-bench/README.md` (desktop benchmark) and
   (zink) / 526 (native GLES2) vs 297; `glmark2 --validate` 27 ok / 0 failed vs vendor 26 ok / 1
   failed. Screenshots checked by `vcheck.py` (`tools/desktop-bench/README.md`, 2026-11-04).
 - **Vulkan: parity with the vendor driver** (2026-10-26 matrix, kept in PERF-PARITY-STATUS.md).
+- **Killing GPU clients mid-frame is safe** on the open stack: 20 kills each of glmark2, Firefox and
+  Chromium left the desktop drawing correctly with no job timeouts; a fresh client still rendered
+  afterwards (`tools/desktop-bench/README.md`, 2026-11-04).
 - Open work (PR #13, in this order): make the open stack the boot default with a vendor fallback;
-  Firefox 1080p video frame drops; zink OpenGL 3.3 + `ARB_compute_shader`; firmware context resets
-  when a GPU client is killed mid-frame.
+  Firefox 1080p video frame drops; zink OpenGL 3.3 + `ARB_compute_shader`.
 - **Board health:** vendor `pvrsrvkm` + desktop, 0 kernel faults, open firmware original
   (`sha256 1db1c399c17401d1f79d46c880db81c724d748c784d4639433b076aba2f9c0d2`); read-only checks
   `tools/firmware/check-open-firmware.sh`, `tools/verify/verify.sh`.
