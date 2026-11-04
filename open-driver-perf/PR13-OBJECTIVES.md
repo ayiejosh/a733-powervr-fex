@@ -35,17 +35,29 @@ only runs when switched to by hand: the board still boots the vendor stack.
    - Done when: 5 cold boots in a row land in the open Plasma session. Each of these lands in the
      vendor desktop within 3 reboots, with no power cycle: the driver blocked from loading, kwin
      crashing at start, and a GPU hang forced during boot. A 24-hour open-stack soak passes.
+   - **Status 2026-11-05**: design draft only, awaiting owner approval — `PR13-OBJ1-DESIGN.md`. No
+     boot configuration has been changed and no units have been enabled.
 2. **Firefox video at parity.** Firefox drops 29-34 of 598 frames of 1080p video at 1280x960 (vendor
    0, Chromium 1-3), and about half at 1920x1080, scale 1.35. Each frame, the part of Firefox that
    draws the screen waits for the GPU to finish, and it frees GPU memory maps, which is slow. Find
    that per-frame cost in zink, the open Vulkan driver or the kernel, and remove it.
    - Done when: Firefox drops under 1 % at 1280x960 and under 3 % at 1920x1080, scale 1.35.
+   - **Status 2026-11-05**: out-of-scope-blocked for this PR — the native-Wayland penalty is in
+     kwin's Wayland dmabuf import/compose path, not the pvr Vulkan linear sampling path (synthetic
+     probe: linear-import 16.65-16.73 ms == normal texture). Open-session mitigation (Firefox under
+     Xwayland, `MOZ_ENABLE_WAYLAND=0` in the open-stack session env) measures 5-7 % at 1280x960;
+     1080p s1.35 still ~67 %. Evidence + revert: `OBJ2-OUT-OF-SCOPE.md`.
 3. **OpenGL 3.3 and compute shaders.** zink (the layer that runs OpenGL on Vulkan) reports OpenGL 3.2
    and no compute shaders, although the GPU runs compute through Vulkan. Make it report OpenGL 3.3
    with `ARB_compute_shader`.
    - Done when: `glxinfo` shows 3.3 core with `GL_ARB_compute_shader`, and a GL compute test in
      `tools/verify` gives correct results. (Wine's D3D11 compute still needs OpenGL 4; that path is
      DXVK, below.)
+   - **Status 2026-11-05**: 3a dual-source blending landed (mesa series 0401). 3b timer queries are
+     firmware-blocked: the open-ABI firmware has no working timestamp source, so the kernel/Mesa
+     implementation is included in this PR as **unverified** (`0008`/`0402`) and GL 3.3 is not yet
+     reachable; `ARB_compute_shader` remains blocked by the real 512-invocation limit. Evidence:
+     `PR13-OBJ3B-FIRMWARE-BLOCKED.md`.
 4. **Firmware resets when a client is killed.** Killing a GPU client mid-frame makes the firmware
    report a context reset (`FWCCB 2abc0069`). Closing an app is normal on a desktop. Show that other
    apps and the desktop keep running through it, or fix it.
