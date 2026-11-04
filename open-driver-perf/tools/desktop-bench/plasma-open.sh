@@ -8,6 +8,11 @@
 export KWIN_DRM_DEVICES=/dev/dri/card0
 export KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1
 export PVR_I_WANT_A_BROKEN_VULKAN_DRIVER=1
+# Firefox under Xwayland on the open stack: native-Wayland Firefox drops ~17% of 1080p video frames at
+# 1280x960 vs ~6% under Xwayland (native-Wayland client/kwin dmabuf handoff, see
+# open-driver-perf/OBJ2-OUT-OF-SCOPE.md). environment.d carries this for real boots; export it here so
+# the held/hand-switched sessions used by daily.sh get the same path.
+export MOZ_ENABLE_WAYLAND=0
 export XDG_RUNTIME_DIR=/run/user/$(id -u)
 # The vendor-zink X11 session leaves its settings in the systemd user manager, and startplasma imports
 # that environment; with MESA_LOADER_DRIVER_OVERRIDE=zink, GBM on card0 fails. daily.sh restores the
