@@ -11,7 +11,10 @@
 #     '_'), so the vendor libEGL/libGLESv2/libgbm/libvulkan there are not used;
 #   - the open Vulkan driver's ICD goes to /etc/vulkan/icd.d;
 #   - /etc/environment.d/90-mesa-open.conf sets PVR_I_WANT_A_BROKEN_VULKAN_DRIVER=1 for user sessions
-#     (the open Vulkan driver refuses this not-yet-conformant GPU without it);
+#     (the open Vulkan driver refuses this not-yet-conformant GPU without it) and MOZ_ENABLE_WAYLAND=0
+#     (Firefox under Xwayland: on the open stack native-Wayland Firefox video drops ~17% at 1280x960
+#     vs ~6% under Xwayland because of the native-Wayland client/kwin dmabuf handoff; see
+#     open-driver-perf/OBJ2-OUT-OF-SCOPE.md. Only present while the open stack is on);
 #   - the vendor Vulkan driver's manifest is renamed aside: the loader loads every manifest it finds,
 #     and libVK_IMG crashes Vulkan X11 (xcb) clients when the open kernel driver is bound.
 set -eu
@@ -28,7 +31,7 @@ on)
    printf '%s\n' $LIB /lib/aarch64-linux-gnu /usr/lib/aarch64-linux-gnu > $CONF
    mkdir -p /etc/vulkan/icd.d
    cp $P/share/vulkan/icd.d/powervr_mesa_icd.aarch64.json $ICD
-   printf 'PVR_I_WANT_A_BROKEN_VULKAN_DRIVER=1\n' > $ENVD
+   printf 'PVR_I_WANT_A_BROKEN_VULKAN_DRIVER=1\nMOZ_ENABLE_WAYLAND=0\n' > $ENVD
    if [ -e $VICD ]; then mv $VICD $VICD.open-stack-hidden; fi
    ldconfig
    ;;
