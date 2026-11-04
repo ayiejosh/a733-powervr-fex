@@ -1,8 +1,29 @@
-# STATUS (2026-10-27 08:45 local)
+# STATUS (2026-11-04)
 
-One-page state; details in HANDOFF.md, TA-KICK-DISASSEMBLY.md, RESULTS.md, PERF-PARITY-STATUS.md.
+One-page state; details in HANDOFF.md, TA-KICK-DISASSEMBLY.md, RESULTS.md,
+PERF-PARITY-STATUS.md, `tools/desktop-bench/README.md` (desktop benchmark) and
+`PR13-OBJECTIVES.md` (current work).
 
-## Achieved
+## Current state (2026-11-04)
+- **Native GL works on the open stack** (`pvr_native`, TA/3D path): bench31 on 2026-11-02 (three
+  stacks, one session) gives native **833/831**, zink **781/781**, vendor GLES **1211/1199**; the
+  driver gates pass (`tools/verify/run-all.sh`).
+- **The open stack drives a GPU-composited desktop**: Plasma Wayland (kwin on zink), 0 GPU errors in
+  use, 15-minute soak up. At 1280x960 it beats the vendor desktop on GL: Chromium WebGL 43.8-45.6 fps
+  (vendor: no WebGL context), Firefox WebGL correct picture (vendor: wrong), glmark2 windowed 495
+  (zink) / 526 (native GLES2) vs 297; `glmark2 --validate` 27 ok / 0 failed vs vendor 26 ok / 1
+  failed. Screenshots checked by `vcheck.py` (`tools/desktop-bench/README.md`, 2026-11-04).
+- **Vulkan: parity with the vendor driver** (2026-10-26 matrix, kept in PERF-PARITY-STATUS.md).
+- Open work (PR #13, in this order): make the open stack the boot default with a vendor fallback;
+  Firefox 1080p video frame drops; zink OpenGL 3.3 + `ARB_compute_shader`; firmware context resets
+  when a GPU client is killed mid-frame.
+- **Board health:** vendor `pvrsrvkm` + desktop, 0 kernel faults, open firmware original
+  (`sha256 1db1c399c17401d1f79d46c880db81c724d748c784d4639433b076aba2f9c0d2`); read-only checks
+  `tools/firmware/check-open-firmware.sh`, `tools/verify/verify.sh`.
+
+The sections below are the 2026-10-27/29 record.
+
+## Achieved (2026-10-27)
 - **Native driver draw path integrated** (`pvr_native` gallium driver): real `pipe_context::draw_vbo` renders
   the bound vertex buffer into the bound target through its own VM/job path, pixel-exact on hardware and on
   the drm-shim. Probe `--- ALL PASS`.
@@ -16,7 +37,7 @@ One-page state; details in HANDOFF.md, TA-KICK-DISASSEMBLY.md, RESULTS.md, PERF-
   captures/ab-2026-10-27/MATRIX-REFRESH.md).
 - Tools, evidence, runbooks and verification gates are committed (`tools/README.md`).
 
-## Blocked
+## Blocked (2026-10-27; the DM2/TA stall was solved the same day, see the log)
 - **Native 3D/TA path**: the native client's geometry kick is processed identically by the firmware (full-mask
   trace, registers, streams, HWRT/context args, FWCtx/RTData, kernel KICK command all compared) but the
   hardware never raises the DM2 completion event `0x20`; the firmware times out, tears the context down, and
@@ -31,11 +52,6 @@ One-page state; details in HANDOFF.md, TA-KICK-DISASSEMBLY.md, RESULTS.md, PERF-
    `img-evidence-bundle.tar.gz`, to gpu-driver@imgtec.com / linux-firmware / dri-devel.
 2. If a genuine open-ABI 36.56 (or an updated BXM) firmware appears, follow `docs/TEST-NEW-FIRMWARE.md`
    (~10 min) - it may unblock the TA outright.
-
-## Board health
-Vendor `pvrsrvkm` + desktop, 0 kernel faults, open firmware original
-(`sha256 1db1c399c17401d1f79d46c880db81c724d748c784d4639433b076aba2f9c0d2`). Watch + verify:
-`tools/firmware/check-open-firmware.sh`, `tools/verify/verify.sh` (both read-only).
 
 ## 2026-10-27 (afternoon): TF port shipped as PR #12; open stack now needs a reboot
 

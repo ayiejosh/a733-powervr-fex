@@ -100,13 +100,19 @@ So the model is **patch + recipe + fetch-from-vendor** — we never host the clo
 
 ## Honest summary
 
-The GPU is **fully usable per-workload** — Vulkan, **GPU D3D9/10/11**, GL via zink
-(off-screen), windowed-present. It **cannot** drive a GPU-composited desktop: a live
-compositor on `pvrsrvkm` **deadlocks the kernel** (mutex spin-on-owner in IRQ →
-power-cycle). That ceiling is the closed kernel driver and is only liftable by a fixed
-`pvrsrvkm` / mainline `drm/imagination` (not present for A733 on this kernel). The
-desktop stays on **software-rendered X11**. See [`docs/FINDINGS.md`](docs/FINDINGS.md)
-for the full matrix.
+The GPU is **fully usable per-workload** — Vulkan, **GPU D3D9/10/11**, GL via zink —
+**and it can drive a GPU-composited desktop on the open stack**. On the closed vendor
+kernel a live compositor **deadlocks the kernel** (mutex spin-on-owner in IRQ →
+power-cycle); that ceiling is lifted by the open `powervr` kernel driver plus this repo's
+Mesa, where Plasma Wayland runs GPU-composited (kwin on zink) with 0 GPU errors in use and
+beats the vendor desktop on GL at 1280x960: Chromium WebGL 43.8-45.6 fps (vendor: no WebGL
+context), Firefox WebGL correct picture (vendor: wrong), glmark2 windowed 495-526 vs 297
+(measured 2026-11-04, `open-driver-perf/tools/desktop-bench/README.md`). What is still
+true: the board **boots the vendor stack by default** and the open stack is switched to by
+hand (`switch-safe.sh`); the vendor X11 desktop stays software-rendered. PR #13 makes the
+open stack the boot default with an automatic vendor fallback
+(`open-driver-perf/PR13-OBJECTIVES.md`). See [`docs/FINDINGS.md`](docs/FINDINGS.md) for the
+older capability matrix.
 
 ## Contributing — this is meant to be a living baseline
 
