@@ -31,6 +31,31 @@ ffmpeg -f lavfi -i testsrc2=size=1920x1080:rate=30 -t 25 -c:v libx264 -pix_fmt y
 Only `DESKTOP=plasma` is shipped here; `daily.sh` still knows the `weston` and bare `kwin` modes used
 while bringing the desktop up, whose launchers set the libraries through the environment.
 
+## Killing GPU clients mid-frame (killtest.sh, 2026-11-04)
+
+`killtest.sh NAME MODE COUNT WAIT CMD...` runs in the held desktop (`daily.sh open` with `HOLD=1`): it
+starts CMD as a GPU client, `SIGKILL`s its whole process group mid-frame, screenshots the desktop,
+checks the picture (`vcheck.py`), and counts firmware context resets (`FWCCB 2abc0069`) and job
+timeouts / CCCB errors for that window. A killed client must leave the desktop drawing and no job
+timeout behind; a firmware context reset is counted separately because it is the firmware's normal
+teardown of the dead client's context.
+
+Result on 2026-11-04, Plasma Wayland on the open stack (kwin on zink), 20 kills each:
+
+| client | desktop after every kill | firmware resets | job timeouts | frames from a fresh client after the kills |
+|---|---|---|---|---|
+| glmark2 | ok (picture checked) | 0 | 0 | 675 fps |
+| Firefox (kiosk page, WebGL + video) | ok | 0 | 0 | 719 fps |
+| Chromium (kiosk page, WebGL + video) | ok | 0 | 0 | 435 fps |
+
+Every killed process was verified to be a live GPU client (`/dev/dri`/`/dev/pvr` file descriptors) and
+the browser pages rendered (screenshot 16/16 cells with detail) before the kill. A `SIGTERM` kill of a
+short-run glmark2 or Chromium also produces no reset. The only observed resets are the two that the
+earlier soak produced when its 15-minute `glmark2 --run-forever` was stopped by `timeout`; the session
+stayed up through them (that run's `soak: exit 124 ... session up gpu-errors=2`, then a valid
+`desktop-end` screenshot). So closing apps, including being killed mid-frame, does not disturb the
+desktop on this stack.
+
 ## Results, 2026-11-04, same resolution (runs 1104-0817-vendor, 1104-1109-open)
 
 Both stacks at 1280x960, scale 1 (the vendor desktop's mode; the open run sets it with `MODE=1280x960@60`).
