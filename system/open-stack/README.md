@@ -34,6 +34,25 @@ dumb buffers are scanned out. No Mesa change is needed for that. The vendor X11 
 
 ## Install
 
+### Boot health check, stage 0 (PR13 objective 1, log-only)
+
+`open-health-check.service` runs once after the display manager, checks the open stack in a fixed
+order (DRM/module precheck first, then GL/EGL), logs everything to the journal and
+`/var/log/open-stack/health.log`, and records `/var/lib/open-stack-health/state`
+(`open-success`/`open-failed`/`vendor-fallback`; a vendor boot is not a failed open boot). Stage 0
+does not reboot, switch drivers or enable/disable the open libraries; it is harmless on the vendor
+desktop (records `vendor-fallback`). Test mode: `OPEN_HEALTH_TEST_FAIL=driver|gl` only logs/marks.
+Manual reset: `sudo /usr/local/sbin/open-health-check.sh --reset` (status with `--status`).
+
+```sh
+sudo install -m 755 open-health-check.sh /usr/local/sbin/
+sudo install -m 644 open-health-check.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable open-health-check
+# revert: sudo systemctl disable --now open-health-check; sudo rm -f\
+#   /etc/systemd/system/open-health-check.service /usr/local/sbin/open-health-check.sh;\
+#   sudo rm -rf /var/lib/open-stack-health /var/log/open-stack
+```
+
 ```sh
 # Mesa from the PR #12 tree, in its own prefix (glvnd off: it ships its own libEGL/libgbm)
 meson setup build-open --prefix=/opt/mesa-open -Dlibdir=lib/aarch64-linux-gnu -Dbuildtype=release \
