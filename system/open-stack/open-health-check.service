@@ -1,0 +1,15 @@
+[Unit]
+Description=Open-stack boot health check (PR13 obj1 stage0: log-only; no fallback, no driver/lib changes)
+# Runs after the desktop is up. Harmless on the vendor desktop: records vendor-fallback and stops.
+After=display-manager.service
+Wants=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/open-health-check.sh
+Nice=19
+# stage 0: never touch drivers, libraries or the boot state beyond the health state file
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target

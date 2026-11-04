@@ -36,6 +36,14 @@ one command back to vendor. Done when: 5 cold boots land in the open Plasma sess
   kwin_wayland alive, a trivial GL client works (`tools/verify` gate or `eglinfo`), and no GPU errors in
   dmesg (no job timeout/CCCB overflow/mmu fault); mark boot good/failed for bootguard. On failure:
   write `failed` and `systemctl reboot` (reboot-only fallback; never rmmod a possibly-wedged driver).
+  **Check order (required):** a DRM/module-only precheck runs FIRST — bound-driver readlink, module
+  identity (vermagic vs running kernel, installed `powervr.ko` hash), kernel/journal GPU error scan —
+  and the GL/EGL check runs only afterwards. A broken open-Mesa library must be reported as a Mesa
+  failure with the driver precheck clean, never conflated with a driver failure.
+  **Boot counter (required):** power-loss safe — state is written to a temp file, fsynced, then
+  renamed over the old file — and explicitly distinguishes `open-success`, `open-failed` and
+  `vendor-fallback`; a vendor-fallback boot is NOT counted as a failed open boot. Manual reset:
+  `open-health-check.sh --reset` (documented, also `--status`).
 - **Wedge-guard interaction**: `wedge-guard.sh` (already exists) arms at session start and reboots via
   sysrq on CCCB overflow/repeated job timeouts; it must also mark the boot failed before rebooting so
   the loop converges to vendor. Its unit must be enabled for the open boot only.
@@ -55,6 +63,10 @@ one command back to vendor. Done when: 5 cold boots land in the open Plasma sess
 ## 4. Logging / journal
 - Boot marker file with kernel/uname, module verity/hash, lib stage (`/opt/mesa-open` version/git id),
   and bootguard counter at each boot (e.g. `/var/log/open-stack/boot-<date>.log` + journal).
+- The health check logs each check (driver, module identity+sha256, kernel GPU error count, GL renderer)
+  and the decision to the journal (tag `open-health-check`) and `/var/log/open-stack/health.log`, with
+  the kernel boot id as the session id; the state file (`/var/lib/open-stack-health/state`) records
+  state, consecutive open failures, last check time, boot id and kernel, power-loss safe.
 - Health check logs its checks and the decision (good/failed/vendor-fallback) with the same session id;
   wedge-guard and bootguard append their events to the same journal file.
 - `open-driver-perf/session.log` keeps bench/test records; boot logs separate.
@@ -86,8 +98,11 @@ one command back to vendor. Done when: 5 cold boots land in the open Plasma sess
   rules), and again before each change to boot configuration.
 
 ## 7. Staged implementation / verification plan
-1. Stage 0 (offline): implement boot-counter health check + logging only, verify counters survive
-   reboot and manual failures, no boot behavior change.
+1. Stage 0 (offline): implement boot-counter health check + logging only (log-only, run after the
+   display manager; harmless on the vendor desktop). Check order = DRM/module precheck before GL/EGL;
+   power-loss-safe state; states open-success/open-failed/vendor-fallback; manual reset; test mode
+   (`OPEN_HEALTH_TEST_FAIL=driver|gl`) only logs/marks, never falls back. Verify the state/counter
+   survive 2 controlled reboots and the vendor desktop still boots normally; no boot behavior change.
 2. Stage 1: add `powervr` load + `open-stack-libs on` ordering; keep vendor fallback path; owner
    approves boot-config changes; test 3 controlled bad boots (driver blocked, kwin crash, missing fw).
 3. Stage 2: enable open default (bootguard open path) for a 5-cold-boot run.
