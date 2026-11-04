@@ -23114,7 +23114,7 @@ index cca59f85..14a962d2 100644
     hdr=(I_IGRP_HDR_BITWISE, [
        ('opcnt', ['p0', 'p2']),
 diff --git a/src/imagination/pco/pco_nir.c b/src/imagination/pco/pco_nir.c
-index 2ef81062..01576acf 100644
+index 2ef81062..2b119203 100644
 --- a/src/imagination/pco/pco_nir.c
 +++ b/src/imagination/pco/pco_nir.c
 @@ -12,8 +12,10 @@
@@ -23143,7 +23143,7 @@ index 2ef81062..01576acf 100644
     .lower_flrp32 = true,
     .lower_fminmax_signed_zero = true,
     .lower_fmod = true,
-@@ -68,14 +74,17 @@ static const nir_shader_compiler_options nir_options = {
+@@ -68,17 +74,20 @@ static const nir_shader_compiler_options nir_options = {
  
     .lower_int64_options = ~0U,
     .lower_pack_64_2x32 = true,
@@ -23163,7 +23163,11 @@ index 2ef81062..01576acf 100644
 +   .max_unroll_iterations = 128,
     .max_samples = 4,
  
-    .io_options = nir_io_vectorizer_ignores_types,
+-   .io_options = nir_io_vectorizer_ignores_types,
++   .io_options = nir_io_vectorizer_ignores_types | nir_io_use_frag_result_dual_src_blend,
+ };
+ 
+ /**
 @@ -286,12 +295,31 @@ static void gather_fs_data(nir_shader *nir, pco_data *data)
     }
  
@@ -31880,7 +31884,7 @@ index f9dec8a8..b6303af6 100644
        if (dep->srcSubpass != VK_SUBPASS_EXTERNAL &&
            dep->dstSubpass != VK_SUBPASS_EXTERNAL &&
 diff --git a/src/imagination/vulkan/pvr_arch_pipeline.c b/src/imagination/vulkan/pvr_arch_pipeline.c
-index d7a37a6b..f299d789 100644
+index d7a37a6b..ca1be9ab 100644
 --- a/src/imagination/vulkan/pvr_arch_pipeline.c
 +++ b/src/imagination/vulkan/pvr_arch_pipeline.c
 @@ -24,6 +24,7 @@
@@ -32130,11 +32134,11 @@ index d7a37a6b..f299d789 100644
 +{
 +   struct pvr_xfb_shader_state *const local_xfb_state =
 +      &gfx_pipeline->shader_state.xfb_shader_state;
- 
--static void pvr_pipeline_destroy_shader_data(pco_data *data)
++
 +   pvr_bo_suballoc_free(local_xfb_state->indirect_byte_count);
 +   local_xfb_state->indirect_byte_count = NULL;
-+
+ 
+-static void pvr_pipeline_destroy_shader_data(pco_data *data)
 +   pvr_bo_suballoc_free(local_xfb_state->counter_buffer_offsets);
 +   local_xfb_state->counter_buffer_offsets = NULL;
 +
@@ -32224,7 +32228,43 @@ index d7a37a6b..f299d789 100644
           var->data.interpolation = INTERP_MODE_SMOOTH;
           FALLTHROUGH;
  
-@@ -2265,6 +2426,13 @@ static void pvr_init_fs_blend(pco_data *data,
+@@ -2017,6 +2178,16 @@ pvr_init_fs_outputs(pco_data *data,
+    }
+ }
+ 
++static nir_variable *
++pvr_find_frag_output(nir_shader *nir, gl_frag_result location)
++{
++   nir_foreach_variable_with_modes(var, nir, nir_var_shader_out) {
++      if (var->data.location == location && var->data.index == 0)
++         return var;
++   }
++   return NULL;
++}
++
+ static void pvr_init_fs_outputs_mrt(pco_data *data,
+                                     const struct vk_render_pass_state *rp,
+                                     const struct usc_mrt_setup *setup)
+@@ -2071,7 +2242,7 @@ pvr_setup_fs_outputs(pco_data *data,
+       if (idx == VK_ATTACHMENT_UNUSED)
+          continue;
+ 
+-      var = nir_find_variable_with_location(nir, nir_var_shader_out, location);
++      var = pvr_find_frag_output(nir, location);
+       if (!var)
+          continue;
+ 
+@@ -2094,8 +2265,7 @@ pvr_setup_fs_outputs(pco_data *data,
+       const struct usc_mrt_resource *mrt_resource =
+          &hw_subpass->setup.mrt_resources[hw_subpass->z_replicate];
+       gl_frag_result location = FRAG_RESULT_DATA0 + u;
+-      nir_variable *var =
+-         nir_find_variable_with_location(nir, nir_var_shader_out, location);
++      nir_variable *var = pvr_find_frag_output(nir, location);
+       if (var) {
+          bool tile_buffer = fs->output_tile_buffers & BITFIELD_BIT(u);
+ 
+@@ -2265,6 +2435,13 @@ static void pvr_init_fs_blend(pco_data *data,
        }
  
        blend_opts->rt[u].colormask = rt->write_mask;
@@ -32238,7 +32278,7 @@ index d7a37a6b..f299d789 100644
     }
  }
  
-@@ -2423,6 +2591,29 @@ static void pvr_alloc_cs_sysvals(pco_data *data, nir_shader *nir)
+@@ -2423,6 +2600,29 @@ static void pvr_alloc_cs_sysvals(pco_data *data, nir_shader *nir)
  
     check_unused_sysvals(system_values_read);
     assert(BITSET_IS_EMPTY(system_values_read));
@@ -32268,7 +32308,7 @@ index d7a37a6b..f299d789 100644
  }
  
  static void pvr_alloc_cs_shmem(pco_data *data, nir_shader *nir)
-@@ -2477,6 +2668,10 @@ static void pvr_init_descriptors(pco_data *data,
+@@ -2477,6 +2677,10 @@ static void pvr_init_descriptors(pco_data *data,
  
           binding_data->is_inline_ubo = layout_binding->type ==
                                         VK_DESCRIPTOR_TYPE_INLINE_UNIFORM_BLOCK;
@@ -32279,7 +32319,7 @@ index d7a37a6b..f299d789 100644
        }
     }
  }
-@@ -2582,6 +2777,7 @@ static void pvr_setup_descriptors(pco_data *data,
+@@ -2582,6 +2786,7 @@ static void pvr_setup_descriptors(pco_data *data,
                 sizeof(uint32_t),
              .stride = layout_binding->stride / sizeof(uint32_t),
           };
@@ -32287,7 +32327,7 @@ index d7a37a6b..f299d789 100644
        }
     }
  
-@@ -2630,7 +2826,7 @@ static void pvr_setup_descriptors(pco_data *data,
+@@ -2630,7 +2835,7 @@ static void pvr_setup_descriptors(pco_data *data,
        data->common.shareds += ROGUE_NUM_TEXSTATE_DWORDS;
     }
  
@@ -32296,7 +32336,7 @@ index d7a37a6b..f299d789 100644
        data->common.spill_info = (pco_range){
           .start = data->common.shareds,
           .count = 3,
-@@ -2693,12 +2889,26 @@ pvr_preprocess_shader_data(pco_data *data,
+@@ -2693,12 +2898,26 @@ pvr_preprocess_shader_data(pco_data *data,
        if (state->ms)
           data->fs.uses.alpha_to_coverage = state->ms->alpha_to_coverage_enable;
  
@@ -32327,7 +32367,7 @@ index d7a37a6b..f299d789 100644
        if (state->ms)
           nir->info.fs.uses_sample_shading |= state->ms->sample_shading_enable;
  
-@@ -2727,6 +2937,11 @@ static void pvr_postprocess_shader_data(pco_data *data,
+@@ -2727,6 +2946,11 @@ static void pvr_postprocess_shader_data(pco_data *data,
  {
     const VkGraphicsPipelineCreateInfo *pGraphicsCreateInfo = pCreateInfo;
  
@@ -32339,7 +32379,7 @@ index d7a37a6b..f299d789 100644
     switch (nir->info.stage) {
     case MESA_SHADER_VERTEX: {
        pvr_alloc_vs_sysvals(data, nir);
-@@ -2775,6 +2990,14 @@ static void pvr_postprocess_shader_data(pco_data *data,
+@@ -2775,6 +2999,14 @@ static void pvr_postprocess_shader_data(pco_data *data,
  
     pvr_setup_descriptors(data, nir, layout);
  
@@ -32354,7 +32394,7 @@ index d7a37a6b..f299d789 100644
     /* TODO: common things, like large constants being put into shareds. */
  }
  
-@@ -2789,10 +3012,25 @@ static void pvr_early_init_shader_data(pco_data *data,
+@@ -2789,10 +3021,25 @@ static void pvr_early_init_shader_data(pco_data *data,
        device->vk.enabled_features.robustBufferAccess;
  
     data->common.null_descriptor = device->vk.enabled_features.nullDescriptor;
@@ -32380,7 +32420,7 @@ index d7a37a6b..f299d789 100644
     switch (nir->info.stage) {
     case MESA_SHADER_VERTEX:
     case MESA_SHADER_FRAGMENT: {
-@@ -2827,6 +3065,227 @@ static void pvr_early_init_shader_data(pco_data *data,
+@@ -2827,6 +3074,227 @@ static void pvr_early_init_shader_data(pco_data *data,
     }
  }
  
@@ -32608,7 +32648,7 @@ index d7a37a6b..f299d789 100644
  static bool pvr_build_fs_passthrough(bool no_fragment_shader,
                                       const struct pvr_device_info *dev_info)
  {
-@@ -2836,6 +3295,126 @@ static bool pvr_build_fs_passthrough(bool no_fragment_shader,
+@@ -2836,6 +3304,126 @@ static bool pvr_build_fs_passthrough(bool no_fragment_shader,
  }
  
  /* Compiles and uploads shaders and PDS programs. */
@@ -32735,7 +32775,7 @@ index d7a37a6b..f299d789 100644
  static VkResult
  pvr_graphics_pipeline_compile(struct pvr_device *const device,
                                struct vk_pipeline_cache *cache,
-@@ -2979,40 +3558,63 @@ pvr_graphics_pipeline_compile(struct pvr_device *const device,
+@@ -2979,40 +3567,63 @@ pvr_graphics_pipeline_compile(struct pvr_device *const device,
        nir_shaders[MESA_SHADER_FRAGMENT] = fs_pass;
     }
  
@@ -32822,7 +32862,7 @@ index d7a37a6b..f299d789 100644
     for (mesa_shader_stage stage = 0; stage < MESA_SHADER_STAGES; ++stage) {
        pco_shader **pco = &pco_shaders[stage];
  
-@@ -3020,19 +3622,67 @@ pvr_graphics_pipeline_compile(struct pvr_device *const device,
+@@ -3020,19 +3631,67 @@ pvr_graphics_pipeline_compile(struct pvr_device *const device,
        if (!nir_shaders[stage])
           continue;
  
@@ -32898,7 +32938,7 @@ index d7a37a6b..f299d789 100644
     pvr_vertex_state_save(gfx_pipeline, *vs);
  
     if (pCreateInfo->flags & VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR) {
-@@ -3069,6 +3719,10 @@ pvr_graphics_pipeline_compile(struct pvr_device *const device,
+@@ -3069,6 +3728,10 @@ pvr_graphics_pipeline_compile(struct pvr_device *const device,
     if (result != VK_SUCCESS)
        goto err_free_build_context;
  
@@ -32909,7 +32949,7 @@ index d7a37a6b..f299d789 100644
     if (*fs) {
        pvr_fragment_state_save(gfx_pipeline, *fs);
        fragment_state->is_passthrough = build_fs_passthrough;
-@@ -3103,7 +3757,7 @@ pvr_graphics_pipeline_compile(struct pvr_device *const device,
+@@ -3103,7 +3766,7 @@ pvr_graphics_pipeline_compile(struct pvr_device *const device,
                                    cache_line_size,
                                    &fragment_state->shader_bo);
        if (result != VK_SUCCESS)
@@ -32918,7 +32958,7 @@ index d7a37a6b..f299d789 100644
  
        result = pvr_pds_coeff_program_create_and_upload(device,
                                                         allocator,
-@@ -3132,6 +3786,16 @@ pvr_graphics_pipeline_compile(struct pvr_device *const device,
+@@ -3132,6 +3795,16 @@ pvr_graphics_pipeline_compile(struct pvr_device *const device,
         * `fragment_state->stage_state.pds_temps_count` appropriately.
         */
        assert(fragment_state->descriptor_state.pds_info.temps_required == 0);
@@ -32935,7 +32975,7 @@ index d7a37a6b..f299d789 100644
     }
  
     result = pvr_pds_vertex_attrib_programs_create_and_upload(
-@@ -3174,6 +3838,7 @@ err_free_vertex_attrib_program:
+@@ -3174,6 +3847,7 @@ err_free_vertex_attrib_program:
        pvr_pds_vertex_attrib_program_destroy(device, allocator, attrib_program);
     }
  err_free_frag_descriptor_program:
@@ -32943,7 +32983,7 @@ index d7a37a6b..f299d789 100644
     pvr_pds_descriptor_program_destroy(device,
                                        allocator,
                                        &fragment_state->descriptor_state);
-@@ -3187,6 +3852,8 @@ err_free_coeff_program:
+@@ -3187,6 +3861,8 @@ err_free_coeff_program:
              fragment_state->pds_coeff_program_buffer);
  err_free_fragment_bo:
     pvr_bo_suballoc_free(fragment_state->shader_bo);
@@ -32952,7 +32992,7 @@ index d7a37a6b..f299d789 100644
  err_free_vertex_bo:
     pvr_bo_suballoc_free(vertex_state->shader_bo);
  err_free_build_context:
-@@ -3291,6 +3958,31 @@ pvr_graphics_pipeline_init(struct pvr_device *device,
+@@ -3291,6 +3967,31 @@ pvr_graphics_pipeline_init(struct pvr_device *device,
                             const VkAllocationCallbacks *allocator,
                             struct pvr_graphics_pipeline *gfx_pipeline)
  {
@@ -32984,7 +33024,7 @@ index d7a37a6b..f299d789 100644
     struct vk_dynamic_graphics_state *const dynamic_state =
        &gfx_pipeline->dynamic_state;
     struct vk_graphics_pipeline_all_state all_state;
-@@ -3387,6 +4079,19 @@ pvr_graphics_pipeline_create(struct pvr_device *device,
+@@ -3387,6 +4088,19 @@ pvr_graphics_pipeline_create(struct pvr_device *device,
     struct pvr_graphics_pipeline *gfx_pipeline;
     VkResult result;
  
@@ -35727,7 +35767,7 @@ index 1b52787e..33758bea 100644
  
  VK_DEFINE_NONDISP_HANDLE_CASTS(pvr_render_pass,
 diff --git a/src/imagination/vulkan/pvr_physical_device.c b/src/imagination/vulkan/pvr_physical_device.c
-index 860f43df..d2b172ed 100644
+index 860f43df..831a1af8 100644
 --- a/src/imagination/vulkan/pvr_physical_device.c
 +++ b/src/imagination/vulkan/pvr_physical_device.c
 @@ -123,9 +123,20 @@ void pvr_physical_device_free_pipeline_cache(
@@ -35768,7 +35808,12 @@ index 860f43df..d2b172ed 100644
        .EXT_vertex_attribute_divisor = true,
        .EXT_zero_initialize_device_memory = true,
  #ifdef PVR_USE_WSI_PLATFORM
-@@ -252,13 +265,22 @@ static void pvr_physical_device_get_supported_features(
+@@ -248,17 +261,26 @@ static void pvr_physical_device_get_supported_features(
+       .geometryShader = false,
+       .tessellationShader = false,
+       .sampleRateShading = true,
+-      .dualSrcBlend = false,
++      .dualSrcBlend = true,
        .logicOp = true,
        .multiDrawIndirect = true,
        .drawIndirectFirstInstance = true,
@@ -36051,8 +36096,9 @@ index 860f43df..d2b172ed 100644
 +       * known-good implementation, reports 128). */
 +      .maxFragmentInputComponents = 128U,
        .maxFragmentOutputAttachments = 4U,
-       .maxFragmentDualSrcAttachments = 0U, /* Requires dualSrcBlend */
+-      .maxFragmentDualSrcAttachments = 0U, /* Requires dualSrcBlend */
 -      .maxFragmentCombinedOutputResources = 4U,
++      .maxFragmentDualSrcAttachments = 1U,
 +      /* Must be at least the sum of maxPerStageDescriptorStorageBuffers (16),
 +       * maxPerStageDescriptorStorageImages (32) and maxColorAttachments (8) = 56; it was 4,
 +       * which is also below maxColorAttachments alone. */
