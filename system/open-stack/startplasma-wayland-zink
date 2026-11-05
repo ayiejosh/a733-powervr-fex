@@ -1,0 +1,27 @@
+#!/bin/bash
+# startplasma-wayland-zink - SDDM session launcher for the Plasma Wayland session.
+# On the open stack (open-stack libs on, i.e. /etc/environment.d/90-mesa-open.conf present) start a clean
+# Plasma Wayland session: /opt Mesa comes from /etc/ld.so.conf.d/00-mesa-open.conf, the open Vulkan ICD
+# from VK_ICD_FILENAMES (environment.d + this export), and no vendor LD_LIBRARY_PATH/VK_LAYER_PATH
+# overrides that would make zink load the vendor ICD (the plasmashell "vkCreateInstance failed
+# VK_ERROR_INCOMPATIBLE_DRIVER" failure seen on the first open boot).
+# On the vendor stack keep the historical vendor-zink environment.
+if [ -e /etc/environment.d/90-mesa-open.conf ]; then
+   export PVR_I_WANT_A_BROKEN_VULKAN_DRIVER=1
+   export VK_ICD_FILENAMES=/opt/mesa-open/share/vulkan/icd.d/powervr_mesa_icd.aarch64.json
+   export KWIN_DRM_DEVICES=/dev/dri/card0
+   export KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1
+   unset LD_LIBRARY_PATH LIBGL_DRIVERS_PATH GALLIUM_DRIVER MESA_LOADER_DRIVER_OVERRIDE
+   unset VK_LAYER_PATH VK_INSTANCE_LAYERS PVR_FAKE_GS
+   unset QT_QUICK_BACKEND
+   exec /usr/lib/aarch64-linux-gnu/libexec/plasma-dbus-run-session-if-needed /usr/bin/startplasma-wayland "$@"
+fi
+export LD_LIBRARY_PATH=/lib/aarch64-linux-gnu:/usr/lib/aarch64-linux-gnu
+export LIBGL_DRIVERS_PATH=/usr/lib/aarch64-linux-gnu/dri
+export GALLIUM_DRIVER=zink MESA_LOADER_DRIVER_OVERRIDE=zink
+export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/img_icd.json
+export VK_LAYER_PATH=/home/radxa/gpu-experiment VK_INSTANCE_LAYERS=VK_LAYER_PVR_strip PVR_FAKE_GS=1
+export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
+export KWIN_DRM_DEVICES=/dev/dri/card0
+unset QT_QUICK_BACKEND
+exec /usr/lib/aarch64-linux-gnu/libexec/plasma-dbus-run-session-if-needed /usr/bin/startplasma-wayland "$@"

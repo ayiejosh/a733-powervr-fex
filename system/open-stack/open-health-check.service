@@ -1,15 +1,15 @@
 [Unit]
-Description=Open-stack boot health check (PR13 obj1 stage0: log-only; no fallback, no driver/lib changes)
-# Runs after the desktop is up. Harmless on the vendor desktop: records vendor-fallback and stops.
-After=display-manager.service
-Wants=display-manager.service
+Description=Open-stack boot health check (PR13 obj1: verifies chosen boot; open failure reboots to fallback)
+# Wanted/ordered by graphical.target itself: ordering After=graphical.target together with
+# WantedBy=multi-user.target creates a target ordering cycle and systemd silently drops the job.
+After=graphical.target
+Wants=
 
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/open-health-check.sh
 Nice=19
-# stage 0: never touch drivers, libraries or the boot state beyond the health state file
-TimeoutStartSec=60
+TimeoutStartSec=120
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=graphical.target
