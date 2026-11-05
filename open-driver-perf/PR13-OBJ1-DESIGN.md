@@ -1,7 +1,14 @@
 # PR13 objective 1 — open stack by default: design (DRAFT — awaiting owner approval)
 
-**DRAFT. No boot configuration, unit, bootloader or module-load order has been changed. Nothing in
-this document is implemented; it is for owner review (<10 min).**
+**Status 2026-11-05: owner approved; STAGE 1 IMPLEMENTED and tested.** Boot-config changes are in
+`system/open-stack/`: `open-boot.conf` (modprobe blacklist), `open-boot-select.service/.sh` (explicit
+driver swap before the display manager, SDDM session selection, wedge-guard start), updated
+`open-health-check.service/.sh` (post-graphical checks: driver/decision match, kwin stability, render
+smoke via eglinfo as the session user, GPU-error filter, failure evidence collection, reboot-only
+fallback), `pvr-wedge-guard.sh`, `startplasma-wayland-zink`, `open-boot-revert.sh`. Default remains
+VENDOR (`/var/lib/open-stack-health/boot-mode=vendor`); see the evidence table in
+`open-perf/tasks/T-2026-11-03-daily/runs/obj2-open-0109/stage1/`. Stage 2 (open-default boot policy)
+still needs its own owner approval.
 
 ## Goal (from PR13-OBJECTIVES.md)
 Boot into the open stack and never get stuck: powervr loaded at boot, `open-stack-libs.sh on` before

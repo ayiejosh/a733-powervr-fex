@@ -1,96 +1,111 @@
 #!/bin/bash
-# open-health-check.sh - PR13 objective 1, STAGE 0: boot health check, LOG-ONLY.
-#
-# Runs once at boot after the display manager. It performs the open-stack health checks in order and
-# records the result; stage 0 NEVER reboots, NEVER switches kernel modules, NEVER enables/disables the
-# open Mesa libraries. On the vendor desktop it is harmless: it records "vendor-fallback" and stops.
-#
-# Check order (deliberate): DRM/module precheck FIRST (bound driver, module identity, kernel GPU
-# errors), GL/EGL check only after that, so a broken open-Mesa library is logged as a Mesa problem and
-# not as a driver failure.
-#
-# State file is power-loss safe: written to a temp file, synced, then renamed over the old state.
-# States: open-success, open-failed, vendor-fallback (a vendor boot is NOT counted as a failed open
-# boot). Manual reset: `sudo /usr/local/sbin/open-health-check.sh --reset` (also `--status`).
-#
-# Test mode: OPEN_HEALTH_TEST_FAIL=driver|gl forces the corresponding check to fail and only logs /
-# marks the state (no fallback, no reboot), used to verify stage 0.
+# open-health-check.sh - PR13 objective 1: boot health check.
+#   stage 1: verifies the chosen boot mode after graphical.target; on an open-boot failure it marks the
+#   boot failed (power-loss-safe) and reboots (reboot-only fallback). Vendor boots stay log-only and are
+#   never counted as failed open boots. Never switches modules/libraries itself.
+#   --reset: clear consecutive failures and force-vendor flag (manual reset, mode file untouched).
+#   --mark-failed REASON: used by wedge-guard; idempotent per boot id.
+#   --status: show state + boot decision.
 set -u
-
-STATE_DIR=/var/lib/open-stack-health
-LOG_DIR=/var/log/open-stack
-STATE=$STATE_DIR/state
-LOG=$LOG_DIR/health.log
-TAG=open-health-check
-BOOT_ID=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || echo unknown)
-
-log() { logger -t "$TAG" -- "$*" 2>/dev/null || true; printf '%s %s boot=%s %s\n' "$(date -Is)" "$TAG" "$BOOT_ID" "$*" >> "$LOG" 2>/dev/null || true; }
-drv() { basename "$(readlink /sys/bus/platform/devices/1800000.gpu/driver 2>/dev/null)" 2>/dev/null; }
-fails_now() { [ -f "$STATE" ] && sed -n 's/^consecutive_open_failures=//p' "$STATE" | head -1 || echo 0; }
-state_write() { # state fails
-   mkdir -p "$STATE_DIR"
-   tmp=$STATE.tmp.$$
-   { printf 'state=%s\nconsecutive_open_failures=%s\nlast_check=%s\nboot_id=%s\nkernel=%s\n' \
-        "$1" "$2" "$(date -Is)" "$BOOT_ID" "$(uname -r)"; } > "$tmp" && sync && mv -f "$tmp" "$STATE"
+D=/var/lib/open-stack-health; L=/var/log/open-stack; STATE=$D/state; LOG=$L/health.log
+BOOT=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || echo unknown); TAG=open-health-check
+log(){ logger -t "$TAG" -- "$*" 2>/dev/null || true; printf '%s %s boot=%s %s\n' "$(date -Is)" "$TAG" "$BOOT" "$*" >> "$LOG" 2>/dev/null || true; }
+collect_failure_evidence(){ # collect_failure_evidence REASON - persistent session evidence before a fallback reboot
+   EV=/home/radxa/open-perf/tasks/T-2026-11-03-daily/runs/obj2-open-0109/stage1/failures/$BOOT
+   mkdir -p "$EV" 2>/dev/null || { EV=/var/lib/open-stack-health/failures/$BOOT; mkdir -p "$EV"; }
+   log "collecting failure evidence in $EV (reason='$1')"
+   journalctl -b --no-pager > "$EV/journal.log" 2>/dev/null || true
+   dmesg > "$EV/dmesg.log" 2>/dev/null || true
+   cp -f "$LOG" "$EV/health.log" 2>/dev/null || true
+   cp -f /var/log/open-stack/boot.log "$EV/boot.log" 2>/dev/null || true
+   cp -f $D/boot-decision "$EV/boot-decision" 2>/dev/null || true
+   cp -f $D/boot-mode "$EV/boot-mode" 2>/dev/null || true
+   cp -f $D/health-probe-$BOOT.out "$EV/health-probe.out" 2>/dev/null || true
+   cp -f $D/health-probe-$BOOT.err "$EV/health-probe.err" 2>/dev/null || true
+   echo "reason=$1" > "$EV/reason.txt"
+   pp=$(pgrep -x plasmashell 2>/dev/null | head -1); pp=${pp:-$(pgrep -x kwin_wayland 2>/dev/null | head -1)}
+   if [ -n "${pp:-}" ]; then
+      u=$(stat -c %U /proc/$pp 2>/dev/null); u=${u:-radxa}
+      tr '\0' '\n' < /proc/$pp/environ 2>/dev/null | grep -E '^(WAYLAND_DISPLAY|XDG_RUNTIME_DIR|XDG_SESSION_TYPE|VK_ICD_FILENAMES|PVR_I_WANT_A_BROKEN_VULKAN_DRIVER|LD_LIBRARY_PATH|LIBGL_DRIVERS_PATH|GALLIUM_DRIVER|MESA_LOADER_DRIVER_OVERRIDE)=' > "$EV/session-env.conf"
+      printf '#!/bin/bash\nset -a; . %s; set +a\nexport XDG_SESSION_TYPE=wayland\nexec python3 /home/radxa/open-perf/tasks/T-2026-11-03-daily/assets/shot.py %s\n' "$EV/session-env.conf" "$EV/desktop.png" > "$EV/shot.sh"
+      chmod 755 "$EV/shot.sh"
+      runuser -u "$u" -- bash "$EV/shot.sh" > "$EV/shot.log" 2>&1 || true
+      ss -xl 2>/dev/null | grep -c wayland > "$EV/wayland-sockets.txt" 2>/dev/null || true
+   fi
 }
-
+field(){ sed -n "s/^$1=//p" "$STATE" 2>/dev/null | head -1; }
+state_write(){ mkdir -p "$D"; tmp=$STATE.tmp.$$; { printf 'state=%s\nconsecutive_open_failures=%s\nforce_vendor=%s\nlast_check=%s\nboot_id=%s\nkernel=%s\n' "$1" "$2" "${3:-0}" "$(date -Is)" "$BOOT" "$(uname -r)"; } > "$tmp" && sync && mv -f "$tmp" "$STATE"; }
+mark_failed(){
+   reason=$1; fails=$(field consecutive_open_failures); fails=${fails:-0}
+   last=$(field boot_id); st=$(field state)
+   if [ "$st" = open-failed ] && [ "$last" = "$BOOT" ]; then log "already marked this boot (reason='$reason'); no double count"; return 0; fi
+   state_write open-failed "$((fails + 1))" "$(field force_vendor)"; sync
+   log "marked open-failed reason='$reason' consecutive_open_failures=$((fails + 1))"
+}
 case "${1:-check}" in
-   --reset)
-      state_write reset 0
-      log "manual reset: state=reset consecutive_open_failures=0"
-      exit 0 ;;
-   --status)
-      cat "$STATE" 2>/dev/null || echo "no state file ($STATE)"
-      exit 0 ;;
+   --reset) state_write reset 0 0; log "manual reset: state=reset consecutive_open_failures=0 force_vendor=0"; exit 0;;
+   --status) cat "$STATE" 2>/dev/null || echo "no state"; echo '--- boot-decision'; cat "$D/boot-decision" 2>/dev/null || echo none; exit 0;;
+   --mark-failed) shift; mark_failed "${*:-unknown}"; exit 0;;
 esac
-
-mkdir -p "$LOG_DIR" "$STATE_DIR"
-fails=$(fails_now); fails=${fails:-0}
-log "check start (stage0 log-only; test-mode=${OPEN_HEALTH_TEST_FAIL:-none})"
-
-# --- check 1: DRM/module precheck (must be first) ---
-d=$(drv)
-log "check1_driver: bound=${d:-none}"
-if [ "${OPEN_HEALTH_TEST_FAIL:-}" = "driver" ]; then
-   state_write open-failed $((fails + 1))
-   log "check1_driver: TEST-MODE forced failure; decision: open-failed (stage0: no fallback, no reboot) consecutive_open_failures=$((fails + 1))"
+mkdir -p "$L" "$D"
+mode=$(cat $D/boot-mode 2>/dev/null || echo vendor); mode=${mode:-vendor}
+chosen=$(sed -n 's/^chosen=//p' "$D/boot-decision" 2>/dev/null | head -1); chosen=${chosen:-vendor}
+decision=$(sed -n 's/^decision=//p' "$D/boot-decision" 2>/dev/null | head -1)
+dec_boot=$(sed -n 's/^boot_id=//p' "$D/boot-decision" 2>/dev/null | head -1)
+if [ "$mode" = open ] && [ "$dec_boot" != "$BOOT" ]; then
+   log "MISMATCH: boot-mode=open but boot-decision is stale (boot_id=${dec_boot:-none} != $BOOT); marking failed"
+   [ "$(basename "$(readlink /sys/bus/platform/devices/1800000.gpu/driver 2>/dev/null)" 2>/dev/null)" = powervr ] || /usr/local/sbin/open-stack-libs.sh off 2>/dev/null || true
+   mark_failed "stale selector decision on open-mode boot"
+   sync; sleep 2; systemctl reboot
    exit 0
 fi
-if [ "$d" != powervr ]; then
-   state_write vendor-fallback 0
-   log "decision: vendor-fallback (driver=${d:-none}); not counted as a failed open boot; no open checks run"
-   exit 0
+hook=$(sed -n 's/^hook=//p' "$D/boot-decision" 2>/dev/null | head -1)
+fails=$(field consecutive_open_failures); fails=${fails:-0}
+log "check start mode=${chosen} decision=${decision:-none} hook=${hook:-none} failures=$fails"
+if [ "$mode" != open ]; then
+   d=$(basename "$(readlink /sys/bus/platform/devices/1800000.gpu/driver 2>/dev/null)" 2>/dev/null)
+   if [ "$d" != pvrsrvkm ]; then
+      log "MISMATCH: boot-mode=vendor but bound=${d:-none}; marking failed and rebooting"
+      mark_failed "vendor-mode boot bound $d"; sync; sleep 2; systemctl reboot; exit 0
+   fi
+   state_write vendor-fallback "$fails" "$(field force_vendor)"; log "decision: vendor-fallback (mode=vendor bound=pvrsrvkm); not counted as a failed open boot"; exit 0
 fi
-
-# --- check 2: module identity ---
-ko=/lib/modules/$(uname -r)/extra/powervr/powervr.ko
-vermagic=$(cat /sys/module/powervr/vermagic 2>/dev/null || echo unknown)
-refcnt=$(cat /sys/module/powervr/refcnt 2>/dev/null || echo '?')
-if [ -f "$ko" ]; then kosha=$(sha256sum "$ko" | cut -d' ' -f1); else kosha=missing; fi
-log "check2_module: vermagic='$vermagic' refcnt=$refcnt ko=$ko sha256=$kosha"
-
-# --- check 3: kernel GPU errors (dmesg is separate from GL so driver faults are distinguishable) ---
-errs=$(dmesg 2>/dev/null | grep -ciE 'Job timeout|pvr_cccb|mmu fault|CCCB overflow|CCB overflow|FWCCB.*reset|context reset' || true)
-log "check3_kernel_gpu_errors: count=$errs"
-
-# --- check 4: GL/EGL precheck (only now; a broken open Mesa lib is a Mesa problem, not a driver one) ---
-glok=0; glrenderer=missing
-if [ "${OPEN_HEALTH_TEST_FAIL:-}" = gl ]; then
-   log "check4_gl: TEST-MODE forced failure"
+if [ "${decision:-}" != open ]; then
+   log "decision: vendor-fallback (selector reported '${decision:-?}' - open module load failed and selector already loaded vendor; not counted again)"; exit 0
+fi
+for i in $(seq 1 60); do pgrep -x kwin_wayland >/dev/null 2>&1 && break; sleep 1; done
+if [ "${hook:-none}" = kill ]; then log "test hook: waiting for scheduled repeated kwin kill"; sleep 15
+   stable=1; for i in $(seq 1 8); do pgrep -x kwin_wayland >/dev/null 2>&1 || stable=0; sleep 1; done
+   [ "$stable" = 1 ] || fail="${fail:+$fail,}kwin_crash_unrecoverable"
+   log "test hook: kwin stability over 8s = $stable"
+fi
+if [ "${hook:-none}" = wedge ]; then log "test hook: waiting 2s before checks (wedge injection scheduled later)"; sleep 2; fi
+fail=""
+d=$(basename "$(readlink /sys/bus/platform/devices/1800000.gpu/driver 2>/dev/null)" 2>/dev/null)
+[ "$mode" = open ] || fail="${fail:+$fail,}boot-mode=$mode (expected open)"
+[ "$d" = powervr ] || fail="${fail:+$fail,}bound_driver=$d (expected powervr)"
+[ "$decision" = open ] || fail="${fail:+$fail,}selector-decision=${decision:-none}"
+pgrep -x kwin_wayland >/dev/null 2>&1 || fail="${fail:+$fail,}kwin_wayland_not_running"
+errs=$(dmesg 2>/dev/null | grep -iE 'Job timeout|pvr_cccb|mmu fault|CCCB overflow|CCB overflow|FWCCB.*reset|context reset' | grep -viE 'iommu|fault callback for|probe.*(defer|deferred)|EPROBE_DEFER' | wc -l)
+# render smoke check: run eglinfo with the actual logged-in session environment and demand zink on PowerVR
+pp=$(pgrep -x plasmashell 2>/dev/null | head -1)
+if [ -z "$pp" ]; then
+   fail="${fail:+$fail,}plasmashell_not_running"
 else
-   glout=$(eglinfo -B 2>/dev/null || true)
-   glrenderer=$(printf '%s\n' "$glout" | sed -n 's/^OpenGL core profile renderer: //p' | head -1)
-   [ -n "$glrenderer" ] || glrenderer=missing
-   printf '%s' "$glrenderer" | grep -qi zink && glok=1
+   u=$(stat -c %U /proc/$pp 2>/dev/null); u=${u:-radxa}
+   envf=$D/session-env-$BOOT.conf; probe=$D/health-probe-$BOOT.out; probeerr=$D/health-probe-$BOOT.err
+   tr '\0' '\n' < /proc/$pp/environ 2>/dev/null | grep -E '^(WAYLAND_DISPLAY|XDG_RUNTIME_DIR|XDG_SESSION_TYPE|VK_ICD_FILENAMES|PVR_I_WANT_A_BROKEN_VULKAN_DRIVER|LD_LIBRARY_PATH|LIBGL_DRIVERS_PATH|GALLIUM_DRIVER|MESA_LOADER_DRIVER_OVERRIDE)=' > "$envf"
+   printf '#!/bin/bash\nset -a; . %s; set +a\nexport XDG_SESSION_TYPE=wayland\nexec eglinfo -B\n' "$envf" > $D/egl-probe.sh; chmod 755 $D/egl-probe.sh
+   runuser -u "$u" -- bash $D/egl-probe.sh > "$probe" 2> "$probeerr" || true
+   renderer=$(sed -n 's/^OpenGL core profile renderer: //p' "$probe" | head -1)
+   log "render probe user=$u renderer='${renderer:-none}' env: $(tr '\n' ' ' < "$envf")"
+   [ -s "$probeerr" ] && log "render probe stderr: $(tr '\n' ' ' < "$probeerr" | cut -c1-300)"
+   case "$renderer" in *zink*PowerVR*) log "render check ok: $renderer";; *) fail="${fail:+$fail,}renderer=${renderer:-none}";; esac
 fi
-log "check4_gl: renderer='$glrenderer' zink_ok=$glok"
-
-# --- decision (stage 0: record only) ---
-if [ "$glok" = 1 ] && [ "$errs" = 0 ] && printf '%s' "$vermagic" | grep -q "$(uname -r)"; then
-   state_write open-success 0
-   log "decision: open-success consecutive_open_failures=0"
-else
-   state_write open-failed $((fails + 1))
-   log "decision: open-failed (stage0: log/mark only, NO fallback, NO reboot) consecutive_open_failures=$((fails + 1))"
+vkerr=$(journalctl -b --no-pager 2>/dev/null | grep -c 'vkCreateInstance failed' || true)
+[ "$vkerr" = 0 ] || fail="${fail:+$fail,}vkCreateInstance_failed=$vkerr"
+[ "$errs" = 0 ] || fail="${fail:+$fail,}kernel_gpu_errors=$errs"
+if [ -z "$fail" ]; then
+   state_write open-success 0 0; log "decision: open-success (bound=powervr, kwin_wayland up, gpu_errors=0)"; exit 0
 fi
-log "check end"
+mark_failed "$fail"; collect_failure_evidence "$fail"; log "decision: open-failed ($fail) -> reboot-only fallback"; sync; sleep 2; systemctl reboot

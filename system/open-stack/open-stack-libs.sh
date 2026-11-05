@@ -31,7 +31,7 @@ on)
    printf '%s\n' $LIB /lib/aarch64-linux-gnu /usr/lib/aarch64-linux-gnu > $CONF
    mkdir -p /etc/vulkan/icd.d
    cp $P/share/vulkan/icd.d/powervr_mesa_icd.aarch64.json $ICD
-   printf 'PVR_I_WANT_A_BROKEN_VULKAN_DRIVER=1\nMOZ_ENABLE_WAYLAND=0\n' > $ENVD
+   printf 'PVR_I_WANT_A_BROKEN_VULKAN_DRIVER=1\nMOZ_ENABLE_WAYLAND=0\nVK_ICD_FILENAMES=/opt/mesa-open/share/vulkan/icd.d/powervr_mesa_icd.aarch64.json\n' > $ENVD
    if [ -e $VICD ]; then mv $VICD $VICD.open-stack-hidden; fi
    ldconfig
    ;;

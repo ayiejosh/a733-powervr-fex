@@ -35,8 +35,11 @@ only runs when switched to by hand: the board still boots the vendor stack.
    - Done when: 5 cold boots in a row land in the open Plasma session. Each of these lands in the
      vendor desktop within 3 reboots, with no power cycle: the driver blocked from loading, kwin
      crashing at start, and a GPU hang forced during boot. A 24-hour open-stack soak passes.
-   - **Status 2026-11-05**: design draft only, awaiting owner approval — `PR13-OBJ1-DESIGN.md`. No
-     boot configuration has been changed and no units have been enabled.
+   - **Status 2026-11-05**: design approved; STAGE 1 implemented and tested (explicit driver swap before
+     the DM, boot counter with power-loss-safe states + manual reset, health check with render smoke
+     test, failure evidence, reboot-only fallback, revert script). Board default is still VENDOR;
+     stage 2 (5-cold-boot open default + 24 h soak) needs its own owner approval. Evidence:
+     `open-perf/tasks/T-2026-11-03-daily/runs/obj2-open-0109/stage1/`. Design: `PR13-OBJ1-DESIGN.md`.
 2. **Firefox video at parity.** Firefox drops 29-34 of 598 frames of 1080p video at 1280x960 (vendor
    0, Chromium 1-3), and about half at 1920x1080, scale 1.35. Each frame, the part of Firefox that
    draws the screen waits for the GPU to finish, and it frees GPU memory maps, which is slow. Find
