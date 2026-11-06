@@ -139,4 +139,9 @@ if [ -z "$fail" ]; then
    state_write open-success 0 0; log "decision: open-success session=$session_type (bound=powervr, desktop up, gpu_errors=0) renderer=${renderer:-none}"; exit 0
 fi
 if [ "$DRY" = 1 ]; then log "dry-run: open-failed ($fail)"; exit 1; fi
-mark_failed "$fail"; collect_failure_evidence "$fail"; log "decision: open-failed ($fail) -> reboot-only fallback"; sync; sleep 2; systemctl reboot
+mark_failed "$fail"; collect_failure_evidence "$fail"
+if [ -f "$D/no-reboot-test" ]; then
+   log "decision: open-failed ($fail) -> reboot suppressed by $D/no-reboot-test (matrix test safety); leaving board up"
+   exit 1
+fi
+log "decision: open-failed ($fail) -> reboot-only fallback"; sync; sleep 2; systemctl reboot
