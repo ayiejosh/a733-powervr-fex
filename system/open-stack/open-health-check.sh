@@ -79,6 +79,8 @@ for i in $(seq 1 60); do { pgrep -x kwin_wayland >/dev/null 2>&1 || pgrep -x kwi
 kw=$(pgrep -x kwin_wayland 2>/dev/null | head -1)
 kx=$(pgrep -x kwin_x11 2>/dev/null | head -1)
 if [ -n "$kw" ]; then session_type=wayland; elif [ -n "$kx" ]; then session_type=x11; else session_type=none; fi
+# give plasmashell a bounded grace period (X11 session startup can be slower than the WM)
+for i in $(seq 1 60); do pgrep -x plasmashell >/dev/null 2>&1 && break; sleep 1; done
 if [ "${hook:-none}" = kill ]; then log "test hook: waiting for scheduled repeated kwin kill"; sleep 15
    stable=1; for i in $(seq 1 8); do { pgrep -x kwin_wayland >/dev/null 2>&1 || pgrep -x kwin_x11 >/dev/null 2>&1; } || stable=0; sleep 1; done
    [ "$stable" = 1 ] || fail="${fail:+$fail,}kwin_crash_unrecoverable"
@@ -125,8 +127,12 @@ else
    fi
    [ -s "$probeerr" ] && log "render probe stderr: $(tr '\n' ' ' < "$probeerr" | cut -c1-300)"
 fi
-vkerr=$(journalctl -b --no-pager 2>/dev/null | grep -c 'vkCreateInstance failed' || true)
-[ "$vkerr" = 0 ] || fail="${fail:+$fail,}vkCreateInstance_failed=$vkerr"
+# vkCreateInstance journal failures are a Wayland-session signal (zink->Vulkan); the X11 branch
+# already verifies GLX/zink/DRI3 explicitly and other apps may log transient attempts.
+if [ "$session_type" = wayland ]; then
+   vkerr=$(journalctl -b --no-pager 2>/dev/null | grep -c 'vkCreateInstance failed' || true)
+   [ "$vkerr" = 0 ] || fail="${fail:+$fail,}vkCreateInstance_failed=$vkerr"
+fi
 [ "$errs" = 0 ] || fail="${fail:+$fail,}kernel_gpu_errors=$errs"
 if [ -z "$fail" ]; then
    if [ "$DRY" = 1 ]; then log "dry-run: open-success session=$session_type (bound=powervr, gpu_errors=0) renderer=${renderer:-none}"; exit 0; fi
