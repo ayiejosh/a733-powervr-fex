@@ -7,6 +7,7 @@
 #   --mark-failed REASON: used by wedge-guard; idempotent per boot id.
 #   --status: show state + boot decision.
 set -u
+DRY=0; [ "${1:-}" = "--dry" ] && { DRY=1; set --; }
 D=/var/lib/open-stack-health; L=/var/log/open-stack; STATE=$D/state; LOG=$L/health.log
 BOOT=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || echo unknown); TAG=open-health-check
 log(){ logger -t "$TAG" -- "$*" 2>/dev/null || true; printf '%s %s boot=%s %s\n' "$(date -Is)" "$TAG" "$BOOT" "$*" >> "$LOG" 2>/dev/null || true; }
@@ -56,6 +57,7 @@ if [ "$mode" = open ] && [ "$dec_boot" != "$BOOT" ]; then
    log "MISMATCH: boot-mode=open but boot-decision is stale (boot_id=${dec_boot:-none} != $BOOT); marking failed"
    [ "$(basename "$(readlink /sys/bus/platform/devices/1800000.gpu/driver 2>/dev/null)" 2>/dev/null)" = powervr ] || /usr/local/sbin/open-stack-libs.sh off 2>/dev/null || true
    mark_failed "stale selector decision on open-mode boot"
+   if [ "$DRY" = 1 ]; then log "dry-run: stale selector decision"; exit 1; fi
    sync; sleep 2; systemctl reboot
    exit 0
 fi
@@ -73,9 +75,12 @@ fi
 if [ "${decision:-}" != open ]; then
    log "decision: vendor-fallback (selector reported '${decision:-?}' - open module load failed and selector already loaded vendor; not counted again)"; exit 0
 fi
-for i in $(seq 1 60); do pgrep -x kwin_wayland >/dev/null 2>&1 && break; sleep 1; done
+for i in $(seq 1 60); do { pgrep -x kwin_wayland >/dev/null 2>&1 || pgrep -x kwin_x11 >/dev/null 2>&1; } && break; sleep 1; done
+kw=$(pgrep -x kwin_wayland 2>/dev/null | head -1)
+kx=$(pgrep -x kwin_x11 2>/dev/null | head -1)
+if [ -n "$kw" ]; then session_type=wayland; elif [ -n "$kx" ]; then session_type=x11; else session_type=none; fi
 if [ "${hook:-none}" = kill ]; then log "test hook: waiting for scheduled repeated kwin kill"; sleep 15
-   stable=1; for i in $(seq 1 8); do pgrep -x kwin_wayland >/dev/null 2>&1 || stable=0; sleep 1; done
+   stable=1; for i in $(seq 1 8); do { pgrep -x kwin_wayland >/dev/null 2>&1 || pgrep -x kwin_x11 >/dev/null 2>&1; } || stable=0; sleep 1; done
    [ "$stable" = 1 ] || fail="${fail:+$fail,}kwin_crash_unrecoverable"
    log "test hook: kwin stability over 8s = $stable"
 fi
@@ -85,7 +90,11 @@ d=$(basename "$(readlink /sys/bus/platform/devices/1800000.gpu/driver 2>/dev/nul
 [ "$mode" = open ] || fail="${fail:+$fail,}boot-mode=$mode (expected open)"
 [ "$d" = powervr ] || fail="${fail:+$fail,}bound_driver=$d (expected powervr)"
 [ "$decision" = open ] || fail="${fail:+$fail,}selector-decision=${decision:-none}"
-pgrep -x kwin_wayland >/dev/null 2>&1 || fail="${fail:+$fail,}kwin_wayland_not_running"
+case "$session_type" in
+   wayland) log "session check: wayland kwin_wayland=$kw" ;;
+   x11)     log "session check: x11 kwin_x11=$kx" ;;
+   *)       fail="${fail:+$fail,}no_desktop_session(kwin_wayland/kwin_x11)" ;;
+esac
 errs=$(dmesg 2>/dev/null | grep -iE 'Job timeout|pvr_cccb|mmu fault|CCCB overflow|CCB overflow|FWCCB.*reset|context reset' | grep -viE 'iommu|fault callback for|probe.*(defer|deferred)|EPROBE_DEFER' | wc -l)
 # render smoke check: run eglinfo with the actual logged-in session environment and demand zink on PowerVR
 pp=$(pgrep -x plasmashell 2>/dev/null | head -1)
@@ -94,18 +103,34 @@ if [ -z "$pp" ]; then
 else
    u=$(stat -c %U /proc/$pp 2>/dev/null); u=${u:-radxa}
    envf=$D/session-env-$BOOT.conf; probe=$D/health-probe-$BOOT.out; probeerr=$D/health-probe-$BOOT.err
-   tr '\0' '\n' < /proc/$pp/environ 2>/dev/null | grep -E '^(WAYLAND_DISPLAY|XDG_RUNTIME_DIR|XDG_SESSION_TYPE|VK_ICD_FILENAMES|PVR_I_WANT_A_BROKEN_VULKAN_DRIVER|LD_LIBRARY_PATH|LIBGL_DRIVERS_PATH|GALLIUM_DRIVER|MESA_LOADER_DRIVER_OVERRIDE)=' > "$envf"
-   printf '#!/bin/bash\nset -a; . %s; set +a\nexport XDG_SESSION_TYPE=wayland\nexec eglinfo -B\n' "$envf" > $D/egl-probe.sh; chmod 755 $D/egl-probe.sh
+   tr '\0' '\n' < /proc/$pp/environ 2>/dev/null | grep -E '^(WAYLAND_DISPLAY|XDG_RUNTIME_DIR|XDG_SESSION_TYPE|DISPLAY|XAUTHORITY|VK_ICD_FILENAMES|PVR_I_WANT_A_BROKEN_VULKAN_DRIVER|LD_LIBRARY_PATH|LIBGL_DRIVERS_PATH|GALLIUM_DRIVER|MESA_LOADER_DRIVER_OVERRIDE)=' > "$envf"
+   if [ "$session_type" = x11 ]; then
+      printf '#!/bin/bash\nset -a; . %s; set +a\nexport XDG_SESSION_TYPE=x11\nexport DISPLAY="${DISPLAY:-:0}"\nglxinfo -B 2>&1\necho "DRI3_COUNT=$(xdpyinfo 2>/dev/null | grep -c DRI3)"\n' "$envf" > $D/egl-probe.sh; chmod 755 $D/egl-probe.sh
+   else
+      printf '#!/bin/bash\nset -a; . %s; set +a\nexport XDG_SESSION_TYPE=wayland\nexec eglinfo -B\n' "$envf" > $D/egl-probe.sh; chmod 755 $D/egl-probe.sh
+   fi
    runuser -u "$u" -- bash $D/egl-probe.sh > "$probe" 2> "$probeerr" || true
    renderer=$(sed -n 's/^OpenGL core profile renderer: //p' "$probe" | head -1)
-   log "render probe user=$u renderer='${renderer:-none}' env: $(tr '\n' ' ' < "$envf")"
+   if [ "$session_type" = x11 ]; then
+      renderer=$(sed -n 's/^ *Device: //p' "$probe" | head -1)
+      direct=$(sed -n 's/^direct rendering: //p' "$probe" | head -1)
+      dri3=$(sed -n 's/^DRI3_COUNT=//p' "$probe" | head -1); dri3=${dri3:-0}
+      log "render probe user=$u type=x11 renderer='${renderer:-none}' direct='${direct:-none}' dri3=$dri3 env: $(tr '\n' ' ' < "$envf")"
+      [ "$direct" = Yes ] || fail="${fail:+$fail,}glx_direct=${direct:-none}"
+      [ "$dri3" != 0 ] || fail="${fail:+$fail,}dri3_absent"
+      case "$renderer" in *zink*PowerVR*) log "render check ok: $renderer";; *) fail="${fail:+$fail,}renderer=${renderer:-none}";; esac
+   else
+      log "render probe user=$u type=wayland renderer='${renderer:-none}' env: $(tr '\n' ' ' < "$envf")"
+      case "$renderer" in *zink*PowerVR*) log "render check ok: $renderer";; *) fail="${fail:+$fail,}renderer=${renderer:-none}";; esac
+   fi
    [ -s "$probeerr" ] && log "render probe stderr: $(tr '\n' ' ' < "$probeerr" | cut -c1-300)"
-   case "$renderer" in *zink*PowerVR*) log "render check ok: $renderer";; *) fail="${fail:+$fail,}renderer=${renderer:-none}";; esac
 fi
 vkerr=$(journalctl -b --no-pager 2>/dev/null | grep -c 'vkCreateInstance failed' || true)
 [ "$vkerr" = 0 ] || fail="${fail:+$fail,}vkCreateInstance_failed=$vkerr"
 [ "$errs" = 0 ] || fail="${fail:+$fail,}kernel_gpu_errors=$errs"
 if [ -z "$fail" ]; then
-   state_write open-success 0 0; log "decision: open-success (bound=powervr, kwin_wayland up, gpu_errors=0)"; exit 0
+   if [ "$DRY" = 1 ]; then log "dry-run: open-success session=$session_type (bound=powervr, gpu_errors=0) renderer=${renderer:-none}"; exit 0; fi
+   state_write open-success 0 0; log "decision: open-success session=$session_type (bound=powervr, desktop up, gpu_errors=0) renderer=${renderer:-none}"; exit 0
 fi
+if [ "$DRY" = 1 ]; then log "dry-run: open-failed ($fail)"; exit 1; fi
 mark_failed "$fail"; collect_failure_evidence "$fail"; log "decision: open-failed ($fail) -> reboot-only fallback"; sync; sleep 2; systemctl reboot
