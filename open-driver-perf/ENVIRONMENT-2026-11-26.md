@@ -78,3 +78,26 @@ add a "measured on <env>" line when re-using a number.
   (`HASH_Delete_Extended ... leak detected`). Run at most one open arm per boot.
 - `switch-vendor.sh` hardened (tolerates never-bound open driver; retries/verifies vendor
   bind) so a failed switch cannot leave the board with no GPU.
+
+### Is the stall r8-specific? No (tested 2026-11-27 01:03)
+
+Booted the previous kernel (`6.6.98-5-aw2511`, extlinux `l1`) and built the **same** open source
+snapshot for it (`powervr-src-current-k5.ko`, clean build, vermagic `6.6.98-5-aw2511`). The same
+tiny probe (`vkrender 64 1`) on the open driver produced the same stall:
+
+```
+Job timeout: queue=pvr-queue type=3 job=4 ... client=vkrender
+Job timeout: queue=pvr-queue type=1 job=2 ...
+pvr timeout dump: q=pvr-queue pending[0] ...
+```
+
+Wedge guard rebooted after 5 job timeouts; evidence in `failures/782cb1bd-*`. So:
+
+- **r8 / kernel -7 is not the cause.** The stall travels with the current open-driver source
+  snapshot (the Nov-5/6 experiment state, incl. the timeout-dump instrumentation), and with the
+  test environment, not with the kernel.
+- The earlier successful A/B numbers in this repo predate those source changes; bisect the driver
+  builds in `/lib/modules/6.6.98-5-aw2511/extra/powervr/` (`.orig-20261010`, `.schedstart-20261010`,
+  `.pre-cccbfix-20261104`, `.pre-mmufix-20261104`, `.pre-clientcomm-20261106`,
+  `.v2-clientcomm-20261106`, `.pre-timeoutprint-20261106`) to find the first stalling build.
+- Board restored: old -5 module back, `extlinux default l0` (kernel -7), vendor driver bound.
