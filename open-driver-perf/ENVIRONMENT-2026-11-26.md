@@ -61,3 +61,20 @@ bench/ab.sh                    # vendor 1.4.9-1 vs open, new Mesa
 
 Docs that still contain the old pins (33 files) are intentionally left as historical records;
 add a "measured on <env>" line when re-using a number.
+
+## 2026-11-27 attempt: open driver on kernel -7
+
+- Rebuilt `/home/radxa/kernel-src/powervr` against `linux-headers-6.6.98-7-aw2511`:
+  builds clean (only `DRM_PVR_JOB_TYPE_TIMESTAMP` switch warnings), vermagic
+  `6.6.98-7-aw2511`, installed to `/lib/modules/6.6.98-7-aw2511/extra/powervr/`.
+- Fresh boot, vendor -> open switch: **loads**, firmware `rogue_36.56.104.183` loads,
+  `[drm] Initialized powervr 1.0.0 ... for 1800000.gpu` — so no ABI/config blocker on -7.
+- First workload (`vkrender 512x50` via the ab.sh harness) hits the known stall:
+  `pvr timeout dump: active queue ... in_flight=1/2` repeated, GPU wedges,
+  `irq/482-gpu` enters D-state, `rmmod powervr` blocks -> forced reboot required.
+  **Kernel -7 does not fix the open-driver stall.** No new A/B numbers were produced.
+- Caveat found: a *second* vendor->open switch in the same boot fails with
+  `powervr: probe of 1800000.gpu failed with error -22` after the vendor module teardown
+  (`HASH_Delete_Extended ... leak detected`). Run at most one open arm per boot.
+- `switch-vendor.sh` hardened (tolerates never-bound open driver; retries/verifies vendor
+  bind) so a failed switch cannot leave the board with no GPU.
