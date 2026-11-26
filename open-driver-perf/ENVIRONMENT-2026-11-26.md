@@ -1,0 +1,59 @@
+# Environment drift: r8 upgrade (2026-11-26)
+
+The board moved from the t4-era stack to the r8 package set. This note records what moved,
+what it does to the measurements in this repo, and what must be re-baselined before further
+open-driver work.
+
+## Before -> after
+
+| component | before | after |
+|---|---|---|
+| kernel | 6.6.98-5-aw2511 | **6.6.98-7-aw2511** (same 6.6.98 base; config delta 27 lines, DTB delta = model string + cpul/cpub thermal sensor index) |
+| vendor GPU driver | img-bxm 0.1.0-3 (cubie-aiot v1.4.8) | **img-bxm 1.4.9-1** (cubie-aiot v1.5.0) |
+| system Mesa | 25.0.7-2+deb13u1 | **26.1.6-1~bpo13+1** (trixie-backports) |
+| kwin | 6.3.6-1 | 6.3.6-1+deb13u1 |
+| xorg | 21.1.16-1.3+deb13u2 | 21.1.16-1.3+deb13u4 |
+| firefox-esr / chromium | 140 / 153 | **153.8 / 156** |
+| u-boot | 2026.04-2 (held) | unchanged |
+| dpkg DB | broken (x86 amd64 DB since 2026-09-22) | repaired to the arm64 DB |
+
+Open Mesa in /opt/mesa-open (Mesa 26.3.0-devel) and the repo patch series (0001-0402) are
+**unaffected** by the system package moves.
+
+## Measured consequences on this environment
+
+1. **Kernel -7: no GPU-facing delta.** Same vermagic base, no DRM/pvr config change. The open
+   `powervr` module and the instrumented artefacts (fwva/fwvaw/kickdump ko) are -5 builds and
+   must be rebuilt against `/lib/modules/6.6.98-7-aw2511/build` (headers installed).
+2. **Vendor driver 1.4.9-1:** vendor Vulkan reports apiVersion 1.3.277, and
+   `timestampComputeAndGraphics=true` (vendor-only; the open firmware still cannot do timestamps).
+   `prime_fd_to_handle` is **still not implemented** ("prime_fd_to_handle is not supported"),
+   so `kernel/pvrsrvkm-drm-prime-import.patch` is still required.
+3. **PRIME patch on the new vendor source:** dry-run applied against
+   `/usr/src/img-bxm-dkms-1.4.9-1/img-bxm/linux/rogue_km` -> `physmem_dmabuf.c`,
+   `physmem_dmabuf_internal.h`, `pvr_drm.c` all check clean (2026-11-26). No rebase needed yet.
+4. **zink over vendor Vulkan still fails** with system Mesa 26.1.6:
+   `Zink requires the nullDescriptor feature of KHR/EXT robustness2` (the vendor ICD lacks it).
+   The Mesa upgrade does not unblock this path.
+5. **System Mesa 26.1.6 ships its own PowerVR ICD** (`/usr/share/vulkan/icd.d/powervr_mesa_icd.json`).
+   `system/open-stack/open-stack-libs.sh` now hides that one as well as the vendor `img_icd.json`
+   while the open stack is switched on (otherwise two pvr ICDs are visible and "which one loaded"
+   is ambiguous).
+6. **X11 1080p runtime switch now works** on this stack (was a hard Xorg fb-add failure before):
+   kscreen-doctor 1280x1024 -> 1920x1080 -> back, X/kwin/plasmashell survived, 0 fb/drm errors.
+   xorg u4 carries fb/mode fixes that plausibly cover the old failure, but boot-time
+   `PreferredMode 1920x1080` is still untested.
+7. **Vendor-vs-open numbers in this repo are stale**: they were taken against vendor
+   0.1.0-3 / kernel -5 / system Mesa 25.0.7. Re-measure with `bench/ab.sh` (or read the pins as
+   historical) before publishing new parity claims.
+
+## Re-baseline checklist
+
+```
+make -C /lib/modules/$(uname -r)/build M=<open driver tree> modules   # kernel -7
+sudo insmod ... ; (see kernel/open-driver-spike/open-run.sh)
+bench/ab.sh                    # vendor 1.4.9-1 vs open, new Mesa
+```
+
+Docs that still contain the old pins (33 files) are intentionally left as historical records;
+add a "measured on <env>" line when re-using a number.

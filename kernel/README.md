@@ -3,11 +3,17 @@
 > **Kernel `6.6.x-aw2511` (trixie BSP).** The PRIME-import patch below originated on the
 > 5.15 BSP and **still applies** to the 6.6 `img-bxm` DDK 24.2 module. The new, critical
 > finding on 6.6 is the **live-compositor kernel deadlock** documented at the bottom — read it.
+>
+> **2026-11-26 update (r8):** the vendor package is now `img-bxm-dkms 1.4.9-1`
+> (cubie-aiot v1.5.0). The patch was re-checked against that source and still applies clean
+> (`physmem_dmabuf.c`, `physmem_dmabuf_internal.h`, `pvr_drm.c`), and the module still ships
+> `prime_fd_to_handle` unimplemented. The deadlock finding below was characterised on the
+> 0.1.0-3 (DDK 24.2) source and is **unverified on 1.4.9-1**.
 
 ## The PRIME-import patch
 
 `pvrsrvkm-drm-prime-import.patch` adds the standard DRM PRIME **import** direction to the
-Imagination img-bxm DDK 24.2 kernel module, which ships with `prime_fd_to_handle` /
+Imagination img-bxm DDK kernel module (0.1.0-3 = DDK 24.2; 1.4.9-1 since 2026-11-26), which ships with `prime_fd_to_handle` /
 `gem_prime_import` unimplemented (returns `ENOSYS`). That gap is what makes `zink` +
 kmsro/`wlroots` fail at `drmPrimeFDToHandle` — they can't turn a dma-buf fd into a GEM
 handle on this device.
