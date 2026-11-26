@@ -25,7 +25,11 @@ Open Mesa in /opt/mesa-open (Mesa 26.3.0-devel) and the repo patch series (0001-
 1. **Kernel -7: no GPU-facing delta.** Same vermagic base, no DRM/pvr config change. The open
    `powervr` module and the instrumented artefacts (fwva/fwvaw/kickdump ko) are -5 builds and
    must be rebuilt against `/lib/modules/6.6.98-7-aw2511/build` (headers installed).
-2. **Vendor driver 1.4.9-1:** vendor Vulkan reports apiVersion 1.3.277, and
+2. **Vendor driver 1.4.9-1:** despite the package jump (aw-drivers 0.1.0-3 -> 1.4.9-1,
+   cubie-aiot v1.4.8 -> v1.5.0) the vendor KMD banner is **unchanged**:
+   `[drm] Initialized pvr 24.2.6603887` — same DDK build as the docs reference, so the old
+   vendor numbers are probably still comparable (userspace libs may differ). Vendor Vulkan
+   reports apiVersion 1.3.277, and
    `timestampComputeAndGraphics=true` (vendor-only; the open firmware still cannot do timestamps).
    `prime_fd_to_handle` is **still not implemented** ("prime_fd_to_handle is not supported"),
    so `kernel/pvrsrvkm-drm-prime-import.patch` is still required.
