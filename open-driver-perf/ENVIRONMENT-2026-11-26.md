@@ -101,3 +101,14 @@ Wedge guard rebooted after 5 job timeouts; evidence in `failures/782cb1bd-*`. So
   `.pre-cccbfix-20261104`, `.pre-mmufix-20261104`, `.pre-clientcomm-20261106`,
   `.v2-clientcomm-20261106`, `.pre-timeoutprint-20261106`) to find the first stalling build.
 - Board restored: old -5 module back, `extlinux default l0` (kernel -7), vendor driver bound.
+
+## 2026-11-27 final probe results (open driver halted for now)
+
+- Proper teardown (display-manager stopped, X/kwin/sddm/kmscon killed, `pvrsrvkm` refs waited to 0)
+  is required before any switch; without it the switch wedges the GPU and the guard reboots.
+- Even with the documented teardown, the archived control build (`pre-schedstart-20261010`) stalls
+  on both `cstp 64 10` (compute) and `vkrender 512 5` (render): 20 s timeouts with `Job timeout`.
+  The old build-x11 Mesa ICD stalls the same way.
+- Earlier automated PASS records were artefacts (the "no Job timeout in the last 25 dmesg lines"
+  check ran after the timeout window); they must not be quoted.
+- Open-stack work is parked until the stall is understood. Board restored to kernel -7 + vendor stack.
