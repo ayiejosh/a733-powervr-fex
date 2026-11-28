@@ -15,8 +15,8 @@ a normal window. That gives the compatibility bridge without touching DRM:
 ## Usage
 
 ```sh
-# start (fullscreen 1280x1024 nested Plasma on the X11 display :0)
-system/open-stack/nested-wayland/start.sh 1280 1024
+# start (fullscreen 1920x1080 nested Plasma on the X11 display :0)
+system/open-stack/nested-wayland/start.sh 1920 1080
 
 # stop and restore the X11 Plasma shell
 system/open-stack/nested-wayland/stop.sh
@@ -31,6 +31,8 @@ weston-terminal (Wayland) and `glxgears` (X11 via Xwayland) inside, on the X11 s
 
 ## Limitations
 
+- Xwayland must be started with `-rootless`; without it the manual Xwayland maps a default
+  640x480 black window on the nested desktop (this was the "black rectangle" artefact).
 - Compositor and clients are **software-rendered** (llvmpipe) in this mode; GPU Vulkan still works for
   apps that use it when the open driver is bound (`PVRSRV_FP16`/ICD setup from the open stack).
 - The nested session is a window on X11; DRM/Plasma session (KMS) is still blocked (see

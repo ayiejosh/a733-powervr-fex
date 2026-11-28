@@ -8,26 +8,35 @@ R=/home/radxa/open-perf/nested-wayland
 mkdir -p "$R"
 export XDG_RUNTIME_DIR=/run/user/1000
 export DISPLAY=:0
-: "${XAUTHORITY:=$(sudo ls -t /run/sddm/xauth_* 2>/dev/null | head -1)}"
-export XAUTHORITY
+# XAUTHORITY must be current: Xorg restarts rotate the cookie and stale copies make
+# kwin_wayland exit right after creating its socket (no X11 window).
+if ! DISPLAY=:0 XAUTHORITY="${XAUTHORITY:-/nonexistent}" xdpyinfo >/dev/null 2>&1; then
+    XA=$(sudo sh -c 'ls -t /run/sddm/xauth_* 2>/dev/null | head -1')
+    if [ -n "$XA" ]; then
+        sudo cp -f "$XA" /tmp/xa.radxa && sudo chown radxa:radxa /tmp/xa.radxa
+        export XAUTHORITY=/tmp/xa.radxa
+    fi
+fi
 SOCK=wl-nested
 if [ -f "$R/pids" ]; then "$(dirname "$0")/stop.sh" || true; fi
 pkill -x kwin_wayland 2>/dev/null || true
 pkill -x weston-terminal 2>/dev/null || true
 pkill -x glxgears 2>/dev/null || true
 sleep 2
-nohup kwin_wayland --x11-display :0 --xwayland --socket=$SOCK --width "$W" --height "$H" >"$R/kwin.log" 2>&1 &
+setsid nohup kwin_wayland --x11-display :0 --xwayland --socket=$SOCK --width "$W" --height "$H" >"$R/kwin.log" 2>&1 &
 echo "$!" > "$R/kwin.pid"
 for i in $(seq 1 20); do [ -S "$XDG_RUNTIME_DIR/$SOCK" ] && break; sleep 1; done
 # Xwayland for X11 apps: pick a free display from :2 upward
 N=2; while [ -e "/tmp/.X11-unix/X$N" ] && [ "$N" -lt 10 ]; do N=$((N+1)); done
-WAYLAND_DISPLAY=$SOCK nohup Xwayland :$N -noreset >"$R/xwayland.log" 2>&1 &
+setsid env WAYLAND_DISPLAY=$SOCK nohup Xwayland :$N -rootless -noreset >"$R/xwayland.log" 2>&1 &
 echo "$!" > "$R/xwayland.pid"; echo "$N" > "$R/xdisplay"
 # Free the org.kde.plasmashell name: the nested shell replaces the X11 one (kwin_x11 stays for window management).
 systemctl --user stop plasma-plasmashell 2>/dev/null || true
 sleep 1
+# App database for the nested session (empty "Choose Application" otherwise)
+kbuildsycoca6 >/dev/null 2>&1 || true
 # Plasma shell software-rendered (Plasma's GL path needs EGL on Wayland; llvmpipe works with the Qt software backend)
-WAYLAND_DISPLAY=$SOCK QT_QUICK_BACKEND=software nohup plasmashell --no-respawn >"$R/plasma.log" 2>&1 &
+setsid env WAYLAND_DISPLAY=$SOCK DISPLAY=:$N QT_QUICK_BACKEND=software nohup plasmashell --no-respawn >"$R/plasma.log" 2>&1 &
 echo "$!" > "$R/plasma.pid"
 sleep 8
 # Fullscreen the compositor window on X11
