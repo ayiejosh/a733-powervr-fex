@@ -6,11 +6,13 @@ mkdir -p "$B/run"
 rm -f "$AUTH"
 xauth -f "$AUTH" add :7 . "$(openssl rand -hex 16)" >/dev/null 2>&1
 chown radxa:radxa "$AUTH" 2>/dev/null; chmod 600 "$AUTH" 2>/dev/null
-/usr/bin/Xvfb :7 -screen 0 1280x1024x24 -nolisten tcp -nocursor -auth "$AUTH" &
+/usr/bin/Xvfb :7 -screen 0 1280x1024x24 -shmem -nolisten tcp -nocursor -auth "$AUTH" &
 XV=$!
 cleanup(){ kill $XV 2>/dev/null; }
 trap cleanup EXIT
 for _i in $(seq 1 50); do [ -S /tmp/.X11-unix/X7 ] && break; sleep 0.1; done
+disown 2>/dev/null || true
+su -s /bin/sh radxa -c "DISPLAY=:7 XAUTHORITY=$AUTH xsetroot -cursor_name left_ptr" 2>/dev/null || true
 exec taskset -c 6-7 env DISPLAY=:7 XAUTHORITY="$AUTH" \
   LD_LIBRARY_PATH=/opt/mesa-native/lib/aarch64-linux-gnu \
   LIBGL_DRIVERS_PATH=/opt/mesa-native/lib/aarch64-linux-gnu/dri \

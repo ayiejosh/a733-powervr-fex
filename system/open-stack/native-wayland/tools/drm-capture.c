@@ -58,7 +58,7 @@ static int setup_gl(int w,int h){
     if(!eglMakeCurrent(egld,surf,surf,ctx)){fprintf(stderr,"makecurrent fail 0x%x\n",eglGetError());return -1;}
     fprintf(stderr,"GL renderer: %s\n",glGetString(GL_RENDERER));
     const char*vs="attribute vec2 p;varying vec2 uv;void main(){uv=p*0.5+0.5;gl_Position=vec4(p,0.0,1.0);}";
-    const char*fs="precision mediump float;varying vec2 uv;uniform sampler2D t;void main(){gl_FragColor=texture2D(t,vec2(uv.x,1.0-uv.y));}";
+    const char*fs="precision mediump float;varying vec2 uv;uniform sampler2D t;void main(){gl_FragColor=texture2D(t,uv);}";
     GLuint v=mkshader(GL_VERTEX_SHADER,vs), f=mkshader(GL_FRAGMENT_SHADER,fs);
     if(!v||!f)return -1;
     prog=glCreateProgram();glAttachShader(prog,v);glAttachShader(prog,f);glLinkProgram(prog);
@@ -107,7 +107,7 @@ int main(int argc,char**argv){
     root=DefaultRootWindow(dpy);XWindowAttributes wa;XGetWindowAttributes(dpy,root,&wa);W=wa.width;H=wa.height;
     gc=XCreateGC(dpy,root,0,NULL);
     if(setup_gl(w,h)!=0)return 1;
-    int use_shm = 0;
+    int use_shm = XShmQueryExtension(dpy);
     XImage*xi=NULL; XShmSegmentInfo shm; memset(&shm,0,sizeof shm);
     if(use_shm){
         xi=XShmCreateImage(dpy,DefaultVisual(dpy,DefaultScreen(dpy)),(unsigned)DefaultDepth(dpy,DefaultScreen(dpy)),ZPixmap,NULL,&shm,W,H);
