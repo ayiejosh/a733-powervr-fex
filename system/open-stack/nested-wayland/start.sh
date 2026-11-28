@@ -1,0 +1,36 @@
+#!/bin/bash
+# Nested Plasma Wayland session inside the X11 desktop (windowed kwin_wayland).
+# Bypasses the DRM/GBM wall: kwin uses the X11 platform, clients render via X11.
+# Usage: ./start.sh [width height]   (default 1280 1024)
+set -eu
+W=${1:-1280}; H=${2:-1024}
+R=/home/radxa/open-perf/nested-wayland
+mkdir -p "$R"
+export XDG_RUNTIME_DIR=/run/user/1000
+export DISPLAY=:0
+: "${XAUTHORITY:=$(sudo ls -t /run/sddm/xauth_* 2>/dev/null | head -1)}"
+export XAUTHORITY
+SOCK=wl-nested
+if [ -f "$R/pids" ]; then "$(dirname "$0")/stop.sh" || true; fi
+pkill -x kwin_wayland 2>/dev/null || true
+pkill -x weston-terminal 2>/dev/null || true
+pkill -x glxgears 2>/dev/null || true
+sleep 2
+nohup kwin_wayland --x11-display :0 --xwayland --socket=$SOCK --width "$W" --height "$H" >"$R/kwin.log" 2>&1 &
+echo "$!" > "$R/kwin.pid"
+for i in $(seq 1 20); do [ -S "$XDG_RUNTIME_DIR/$SOCK" ] && break; sleep 1; done
+# Xwayland for X11 apps: pick a free display from :2 upward
+N=2; while [ -e "/tmp/.X11-unix/X$N" ] && [ "$N" -lt 10 ]; do N=$((N+1)); done
+WAYLAND_DISPLAY=$SOCK nohup Xwayland :$N -noreset >"$R/xwayland.log" 2>&1 &
+echo "$!" > "$R/xwayland.pid"; echo "$N" > "$R/xdisplay"
+# Plasma shell software-rendered (Plasma's GL path needs EGL on Wayland; llvmpipe works with the Qt software backend)
+WAYLAND_DISPLAY=$SOCK QT_QUICK_BACKEND=software nohup plasmashell --no-respawn >"$R/plasma.log" 2>&1 &
+echo "$!" > "$R/plasma.pid"
+sleep 8
+# Fullscreen the compositor window on X11
+WID=$(xwininfo -root -tree 2>/dev/null | awk '/KDE Wayland Compositor/{print $1; exit}')
+if [ -n "$WID" ]; then
+    wmctrl -i -r "$WID" -e 0,0,0,$W,$H 2>/dev/null || true
+    wmctrl -i -r "$WID" -b add,fullscreen 2>/dev/null || true
+fi
+echo "started: kwin=$(pgrep -c -x kwin_wayland) Xwayland=$N plasmashell=$(pgrep -c -x plasmashell) window=$WID"
