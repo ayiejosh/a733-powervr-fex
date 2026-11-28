@@ -13,6 +13,7 @@ trap cleanup EXIT
 for _i in $(seq 1 50); do [ -S /tmp/.X11-unix/X7 ] && break; sleep 0.1; done
 disown 2>/dev/null || true
 su -s /bin/sh radxa -c "DISPLAY=:7 XAUTHORITY=$AUTH xsetroot -cursor_name left_ptr" 2>/dev/null || true
+su -s /bin/sh radxa -c "DISPLAY=:7 XAUTHORITY=$AUTH /usr/local/bin/hidecursor :7" 2>/dev/null || true
 exec taskset -c 6-7 env DISPLAY=:7 XAUTHORITY="$AUTH" \
   LD_LIBRARY_PATH=/opt/mesa-native/lib/aarch64-linux-gnu \
   LIBGL_DRIVERS_PATH=/opt/mesa-native/lib/aarch64-linux-gnu/dri \

@@ -379,3 +379,23 @@ portal bridge (Xvfb :7 is then owned by the bridge again).
   own), so no duplicate X arrow.
 - Flicker seen earlier came from the leftover glxgears test window plus global vsync-off/tearing; that env
   was removed and test apps killed. The desktop session is vsync-on again while the capture stays >60.
+
+## End-to-end latency/pacing measurement (2026-11-29 07:25)
+
+Test rig: an X11 generator draws a grayscale frame counter (unique value per frame, ~62 fps), a KMS
+framebuffer poller timestamps the scanned-out value, and a :7 X11 poller timestamps the same value in
+Xvfb. Dies are noted per stage.
+
+Measured (10 s run, CRD hosts active):
+- generator -> KMS scanout (compositor/Xwayland): p50 **~35 ms**, p95 ~44 ms
+- KMS -> :7 Xvfb (our capture bridge): p50 **~11 ms**, p95 ~40 ms (jitter from the 12 ms readback loop)
+- generator -> :7 total: p50 ~47 ms, p95 ~78 ms
+- KMS changes ~60/s (source rate), :7 updates ~66-80/s (capture runs uncapped; repeats are harmless),
+  no source frame was missing at KMS. The 8-bit grayscale signature is noisy at the sink due to
+  color quantization, so exact frame-identity accounting needs a larger block signature.
+- Cursor: `/usr/local/bin/hidecursor` (XFixes) is now run in the capture wrapper, so the Xvfb X cursor is
+  hidden and CRD shows only its own cursor.
+- The X11 session is vsync-on again (global vsync-off env removed); static screenshots 1 s apart are
+  identical (no flicker). The capture itself runs uncapped at ~81 fps.
+- Remaining perceived delay is split between Xwayland/kwin compositor latency (~35 ms) and CRD's
+  FEX-emulated encode/network; the bridge contributes ~11 ms.
