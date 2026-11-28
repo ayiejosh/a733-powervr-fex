@@ -84,3 +84,18 @@ Xwayland Dolphin, bridge Xvfb :7 live (100% painted), CRD host "Host ready" on :
 Wayland again.
 
 Helper scripts: `/usr/local/sbin/session-wayland.sh`, `/usr/local/sbin/session-x11.sh`.
+
+## Both CRD accounts on the same screen (2026-11-28 23:15)
+
+The board serves two CRD accounts, both now mirroring the bridge sink `:7`:
+
+| account | host name | config HOME | host_id | log |
+|---|---|---|---|---|
+| jon@pionex.com | radxa-a7a-crd | `crd-rootfs/home/crd` | d30541c6-… | `/tmp/qhost-x7.log` |
+| ayie0690@gmail.com | radxa-a7a-crd2 | `crd-rootfs/home/crd/acct2` | 83ad00fa-… | `/tmp/qhost-x7-2.log` |
+
+Units: `crd-mirror-x7.service` (account 1) and `crd-mirror-x7-2.service` (account 2), both
+`WantedBy=graphical.target`, `After=graphical.target` so systemd does not drop their start jobs.
+Scripts: `wayland-x11-bridge/scripts/crd-fex-mirror-x7.sh` and `…-x7-2.sh` (account 2 differs only in
+HOME/config, XDG_RUNTIME_DIR and CPU set). Both hosts were verified `Host ready` with `DISPLAY=:7`.
+The legacy `:0` units (`crd-mirror`, `crd-mirror2`) are disabled — they were the black-screen cause.
