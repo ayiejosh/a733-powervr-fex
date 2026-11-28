@@ -166,3 +166,25 @@ kmsgrab path needs either a custom DRM capture with 10-bit unpack, or a kwin/ffm
 Asking the ScreenCast stream for 60 fps caps fails (`stream error: no more input formats`), and the
 measured source rate stays ~20-35 fps. 60 fps is not reachable through the portal bridge on this
 software stack.
+
+## GStreamer/pipewiresrc 60 fps investigation (2026-11-29 00:28)
+
+The live ScreenCast node advertises (via `pw-cli enum-params <node> EnumFormat`):
+
+- size 1280x1024, format **BGRx or BGRA (8-bit)**, `framerate 0/1`,
+  `maxFramerate` range **1/1 .. 60/1** (default 60).
+
+So the portal path is already 8-bit; the 10-bit ABGR2101010 problem is specific to direct DRM/kmsgrab
+capture of the KMS scanout buffer.
+
+`gst-inspect-1.0 pipewiresrc` exposes no `max-framerate` property (caps are ANY; `stream-properties`
+needs a GstStructure and gst-launch refuses it; a fixed `framerate=60/1` caps filter fails with
+"no more input formats"). KWin does negotiate the framerate ([commits on max_framerate /
+minFramerate](https://invent.kde.org/plasma/kwin/-/commits/e125f48ec1d64bd2ea8bbf1a3edd0439fc9b5276)),
+but GStreamer doesn't express the SPA `maxFramerate` field, so the stream runs at KWin's pacing
+(~30 fps). Asking for 60 needs a custom PipeWire consumer that sets `maxFramerate` in the Format pod.
+
+Simplification tested: dropping `videoconvert` and negotiating BGRx directly works
+(`pipewiresrc ! queue leaky ! video/x-raw,format=BGRx ! ximagesink`); measured source 30-36 fps,
+sink ~25 fps, p50 latency ~125 ms - identical to the videoconvert pipeline. The remaining sink
+limit is the XShm write into Xvfb, not the converter element.
