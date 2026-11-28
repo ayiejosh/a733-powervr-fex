@@ -25,6 +25,12 @@ export XDG_CURRENT_DESKTOP=KDE
 export KDE_FULL_SESSION=true
 export KDE_SESSION_VERSION=6
 export DESKTOP_SESSION=plasma
+# Nested Wayland clients cannot create EGL contexts here (Mesa llvmpipe has no wl_drm path
+# with this compositor), so Qt QML apps (System Settings, Display Configuration, file
+# dialogs) fail with "EGL not available" / QRhiGles2 errors. Force Qt software rendering.
+export QT_QUICK_BACKEND=software
+export QT_OPENGL=software
+export LIBGL_ALWAYS_SOFTWARE=1
 SOCK=wl-nested
 if [ -f "$R/pids" ]; then "$(dirname "$0")/stop.sh" || true; fi
 pkill -x kwin_wayland 2>/dev/null || true
