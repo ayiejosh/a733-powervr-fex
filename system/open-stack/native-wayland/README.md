@@ -399,3 +399,19 @@ Measured (10 s run, CRD hosts active):
   identical (no flicker). The capture itself runs uncapped at ~81 fps.
 - Remaining perceived delay is split between Xwayland/kwin compositor latency (~35 ms) and CRD's
   FEX-emulated encode/network; the bridge contributes ~11 ms.
+
+## Cursor theme on the sink + latency/FEX status (2026-11-29 07:35)
+
+- The X-shaped cursor was Xvfb's default root cursor exposed through XFixes to the CRD host. A small
+  `setcursor` helper loads the Breeze `left_ptr` (24x24) and defines it on the :7 root. Because CRD's
+  host starts after Xvfb and re-exposes the root cursor, the setter runs from a `sink-cursor-theme.service`
+  ordered after the CRD units; XFixesGetCursorImage on :7 now returns the 24x24 arrow (no more X bitmap).
+- Latency rig (10-bit block signature per frame, KMS and :7 pollers):
+  - generator -> KMS scanout: p50 ~35-50 ms (Xwayland/kwin compositing),
+  - KMS -> :7 (our bridge): ~11 ms typical, p95 jitter (~40 ms) because the uncapped capture is not
+    frame-locked to scanout,
+  - generator -> :7 total: ~47-70 ms; sink sees duplicates/skips of the source sequence.
+  So frames are not yet strictly one-per-flip; the bridge is fast but not frame-locked.
+- FEX: `/opt/fex` is a custom build from 2026-09-21 (approximately FEX-2609 vintage), not a distro
+  package, while upstream is already at FEX-2611 (Oct/Nov 2026) with JIT/perf fixes. It needs a
+  rebuild/update and a CRD-host benchmark before drawing conclusions about latency.

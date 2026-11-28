@@ -1,0 +1,8 @@
+[Unit]
+Description=Set a normal themed cursor on the :7 CRD sink
+After=drm-capture.service crd-mirror-x7.service crd-mirror-x7-2.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/set-sink-cursor.sh
+[Install]
+WantedBy=graphical.target
