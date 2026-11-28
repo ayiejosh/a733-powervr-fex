@@ -213,3 +213,22 @@ Tested on a spare bridge (`--display 9`) while production was briefly stopped:
 Conclusion: the shim must **rewrite the existing EnumFormat pod** (preserve all properties, inject
 `maxFramerate`) instead of appending another one - or patch `pipewiresrc` itself. Production bridge was
 restored and verified (`:7` 99.6%, both CRD hosts reconnected).
+
+## Patched pipewiresrc test (2026-11-29 01:05)
+
+Built the `pipewire` 1.4.2 GStreamer plugin from source with two changes:
+1. `gst_pipewire_src_negotiate()` rewrites every possible Format pod to add
+   `SPA_FORMAT_VIDEO_maxFramerate = Range(60/1, 1/1, 60/1)`.
+2. `handle_format_change()` strips `maxFramerate` before converting the negotiated pod to GStreamer caps
+   (otherwise caps intersection fails).
+
+Tested on an isolated bridge (`--display 9`) with production stopped and the plugin loaded from
+`GST_PLUGIN_PATH` (verified `gst-inspect` Filename = build tree). Result:
+
+- pipeline works, `:9` painted 99.6 %;
+- **source FPS still ~33** (same 27-35 range as the unpatched system plugin).
+
+So the request reaches KWin, but KWin's ScreenCast pacing remains ~30-35 fps: the cap is on the
+producer side, not the missing consumer negotiation. 60 fps via the portal bridge is not achievable
+with this KWin version; custom DRM capture (10-bit unpack) is the remaining route.
+Production restored and verified after the test.
