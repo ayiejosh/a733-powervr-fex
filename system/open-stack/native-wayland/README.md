@@ -232,3 +232,19 @@ So the request reaches KWin, but KWin's ScreenCast pacing remains ~30-35 fps: th
 producer side, not the missing consumer negotiation. 60 fps via the portal bridge is not achievable
 with this KWin version; custom DRM capture (10-bit unpack) is the remaining route.
 Production restored and verified after the test.
+
+## Custom DRM capture prototype (2026-11-29 01:1x)
+
+Read-only prototype (`/tmp/drmcap.c`): opens `/dev/dri/card0`, takes the active CRTC primary framebuffer
+(`fb_id`, `1280x1024 ABGR2101010`, modifier 0 linear, pitch 5120), PRIME-imports + mmaps the dmabuf,
+converts 10-bit -> BGRx (NEON) and blits to an Xvfb with `XPutImage`.
+
+Result at 1280x1024: **~34 fps** (put 4.7 ms/frame, convert/read 25 ms/frame). NEON did not help, so the
+bottleneck is reading the GPU scanout buffer through its (uncached/WC) mapping, not the arithmetic.
+XPutImage itself is only ~5 ms. The vendor Xvfb has no usable MIT-SHM; system Xvfb has it, but SHM does
+not remove the memory-read bottleneck.
+
+So custom DRM capture as prototyped is **not better than the portal path** (~33 fps) and adds a lot of
+complexity. Reaching 60 would require GPU-side conversion into a CPU-cacheable linear buffer
+(EGL import + blit) or capturing at a lower resolution - both substantial projects.
+Production restored after the test.
