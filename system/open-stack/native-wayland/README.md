@@ -310,3 +310,11 @@ Owner request: uncap everything first, verify, then revisit vsync 60.
 - To reach 60 in CRD, the next cheap test is lowering the captured resolution (fewer pixels for KWin's
   per-frame render); otherwise it requires pvr Vulkan dmabuf support or KWin/Mesa changes.
 Production restored: bridge streaming, :7 100 %, both CRD hosts on :7, input relay active.
+
+## Lower-resolution capture test (2026-11-29 02:22)
+
+Switched output to 1024x768 and measured the bridge sink with animated content: still **~22 fps** (Xvfb
+at 1024x768, 100 % painted). So KWin's screencast cost is not pixel-bound; it is per-frame overhead
+(render/sync into memfd) that also blocks the dmabuf path (pvr Vulkan modifier support). Resolution
+scaling does not unlock 60 fps.
+Back to 1280x1024; production bridge and both CRD hosts restored.
