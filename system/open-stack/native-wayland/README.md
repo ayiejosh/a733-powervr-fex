@@ -281,3 +281,17 @@ Conclusions:
 - The X11 session is even lower (~40-55) because of the Xorg/glamor present path.
 - Xwayland zink also still logs occasional `vkCreateImage failed` (dmabuf modifiers); Mesa-side prototype
   patches (linear-only / no modifiers) gave unstable results and were reverted.
+
+## Max-throughput mode (vsync off) wiring (2026-11-29 02:05)
+
+Owner request: uncap everything first, verify, then revisit vsync 60.
+
+- `/etc/environment.d/60-vsync-off.conf`: `vblank_mode=0`, `__GL_SYNC_TO_VBLANK=0`,
+  `MESA_VK_WSI_PRESENT_MODE=immediate` (verified in kwin, plasmashell and session Xwayland).
+- `kwinrc [Compositing] AllowTearing=true`.
+- Measured: Xwayland GL 1280x1000 = **616 fps**; native Wayland immediate = **260 fps**;
+  native Wayland fifo (tearing allowed) = ~61 fps. Hardware headroom is huge.
+- CRD unaffected: KWin ScreenCast source ~23-33 fps, bridge sink ~26 fps - the portal capture cap is
+  independent of client vsync. Verifying "max fps" through CRD will still show ~26-30 fps.
+- Production verified after the change: bridge streaming, :7 100 % painted, both CRD hosts on :7,
+  input relay active.
