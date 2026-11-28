@@ -64,7 +64,7 @@ The crashes were a chain of environment/boot bugs, not a Mesa or GPU-firmware fa
    Fix: the selector now watches the **bind signal itself** - the sysfs driver symlink
    `/sys/bus/platform/devices/1800000.gpu/driver` that the kernel sets at bind (the same event udev
    exposes as `ACTION=bind`) - at 50 ms granularity, breaking as soon as it reads `powervr`
-   (typical: ~1-2 s). The 5 s cap only bounds a genuinely failed/deferred probe, and the dmesg tail is
+   (typical: ~1-2 s). The 10 s cap only bounds a genuinely failed/deferred probe, and the dmesg tail is
    logged before falling back.
 2. **Global `KWIN_COMPOSE=O2ES`** (shipped in the session environment) forced kwin's OpenGL ES path,
    which failed with `Could not initialize rendering context` even though EGL/GBM worked standalone.
