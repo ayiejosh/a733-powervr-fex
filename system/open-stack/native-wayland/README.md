@@ -333,3 +333,22 @@ Prototype result: `eglCreateImageKHR` with `DRM_FORMAT_ABGR2101010` via
 Attaching that external texture directly to an FBO fails (`FRAMEBUFFER_UNDEFINED`), so the next step is
 a shader pass: sample the imported texture into an RGBA8 FBO, `glReadPixels`, then XShm to Xvfb.
 Production restored (bridge, both CRD hosts on :7, input relay).
+
+## Own capture backend replaces KWin ScreenCast (2026-11-29 02:49)
+
+The bridge now has its own capture daemon (`tools/drm-capture.c`, service `drm-capture.service`,
+wrapper `system/drm-capture-x7.sh`) instead of the portal path:
+
+- reads the KMS primary framebuffer (ABGR2101010, linear modifier 0) directly through DRM PRIME,
+- imports the dmabuf into EGL (patched `/opt/mesa-native` Mesa + zink over the open pvr Vulkan),
+- renders it through a GLES shader into an RGBA8 FBO and reads back with `GL_BGRA_EXT` directly into
+  the Xvfb XImage (no CPU 10-bit unpack),
+- writes to Xvfb :7 with XPutImage, and the CRD hosts/input relay consume :7 exactly as before.
+
+Measured with both CRD hosts running: **~50-57 fps** at 1280x1024 (read ~13 ms, put ~5 ms) versus
+~26 fps for the old KWin ScreenCast bridge. `KWin ScreenCast` service (`wayland-bridge`) is disabled;
+`drm-capture.service` is enabled at `graphical.target`. The daemon is pinned to cores 6-7, CRD hosts to
+0-1/4-5, and the service runs with Nice=-10.
+
+Fallback: `sudo systemctl stop drm-capture && systemctl --user enable --now wayland-bridge` restores the
+portal bridge (Xvfb :7 is then owned by the bridge again).
