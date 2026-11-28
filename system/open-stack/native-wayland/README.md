@@ -318,3 +318,18 @@ at 1024x768, 100 % painted). So KWin's screencast cost is not pixel-bound; it is
 (render/sync into memfd) that also blocks the dmabuf path (pvr Vulkan modifier support). Resolution
 scaling does not unlock 60 fps.
 Back to 1280x1024; production bridge and both CRD hosts restored.
+
+## Own capture daemon prototype (2026-11-29 02:3x)
+
+Decision: KWin ScreenCast was a pragmatic in-Plasma choice, not a mandate - the bridge is ours and the
+capture backend is swappable. All stock alternatives measured: KWin ScreenCast ~23-33 fps, ScreenShot2
+6.8 fps, DMABuf caps rejected by pvr Vulkan modifiers, CPU DRM capture ~34 fps, lower resolution no gain.
+
+Own daemon path: read the KMS primary framebuffer (1280x1024 ABGR2101010, linear modifier 0), import it
+into EGL and convert on the GPU, then read back to a CPU-cached buffer and push to Xvfb/XShm.
+
+Prototype result: `eglCreateImageKHR` with `DRM_FORMAT_ABGR2101010` via
+`EGL_LINUX_DMA_BUF_EXT` **succeeds**, and `glEGLImageTargetTexture2DOES` attaches it without GL error.
+Attaching that external texture directly to an FBO fails (`FRAMEBUFFER_UNDEFINED`), so the next step is
+a shader pass: sample the imported texture into an RGBA8 FBO, `glReadPixels`, then XShm to Xvfb.
+Production restored (bridge, both CRD hosts on :7, input relay).
