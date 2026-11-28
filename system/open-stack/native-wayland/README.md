@@ -198,3 +198,18 @@ limit is the XShm write into Xvfb, not the converter element.
   production bridge; it destabilized it (XIO crash loop) and was reverted. Production is stable again.
 - Remaining clean routes: patch `pipewiresrc` (GStreamer plugin) to request maxFramerate, or run a custom
   consumer as the sole consumer of its own portal session (needs the full buffer/latency negotiation).
+
+## Route 3 (isolated preload shim) result (2026-11-29 00:5x)
+
+Tested on a spare bridge (`--display 9`) while production was briefly stopped:
+- With a heap-safe shim appending a second EnumFormat pod (`maxFramerate=60/1`), the shim was called
+  (`appended maxFramerate=60 pod`) but the stream produced **no frames** (`:9` 0% painted).
+- The same test bridge **without** the shim painted `:9` at 99.6%, so appending a second format pod
+  breaks `pipewiresrc`'s caps intersection/negotiation.
+- Programmatic `stream-properties=max-framerate=(fraction)60/1` could not even be built
+  (`Gst.Structure.new_from_string` returned NULL), and KWin negotiates framerate in the Format pod,
+  not stream properties.
+
+Conclusion: the shim must **rewrite the existing EnumFormat pod** (preserve all properties, inject
+`maxFramerate`) instead of appending another one - or patch `pipewiresrc` itself. Production bridge was
+restored and verified (`:7` 99.6%, both CRD hosts reconnected).
