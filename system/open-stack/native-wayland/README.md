@@ -39,3 +39,16 @@ Evidence: `evidence-native-plasma-1280.png`, `evidence-native-plasma-x11app.png`
 - The Mesa patch is local (rebuild needed after Mesa package updates); system Mesa backup is in
   `/home/radxa/backups/system-mesa-20261128/`.
 - X11 fallback remains available: set SDDM autologin `Session=plasmax11` (or stop the Wayland session).
+
+## Open issue (2026-11-28 19:30): kwin crashes on cold boot
+
+The session above was verified interactively (GPU zink compositing, Xwayland, bridge, CRD, input),
+but on a **cold boot** `kwin_wayland` crashes (KCrash) right after its zink/EGL init and plasmashell
+never starts. Supporting observations:
+- with `plasma-kwin_wayland` masked at boot, `vulkaninfo --summary` succeeds as the first GPU client
+  (dev_query/resume in dmesg) -> the GPU/firmware stack itself is healthy at boot;
+- starting the session later (DM restart) worked repeatedly before the reboot;
+- `vulkaninfo` right after a crashed boot times out -> the crash leaves the GPU wedged.
+This needs a kwin crash backtrace (drkonqi/core dump) and a fix or a supervised retry that restarts
+the GPU driver/session before falling back. **X11 remains the default autologin session** meanwhile
+(`Session=plasmax11`); the native session is opt-in via `Session=plasma-native`.
