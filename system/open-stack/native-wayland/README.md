@@ -352,3 +352,17 @@ Measured with both CRD hosts running: **~50-57 fps** at 1280x1024 (read ~13 ms, 
 
 Fallback: `sudo systemctl stop drm-capture && systemctl --user enable --now wayland-bridge` restores the
 portal bridge (Xvfb :7 is then owned by the bridge again).
+
+## Own capture: orientation, cursor, uncapped fps (2026-11-29 03:00)
+
+- **Vertical flip fixed**: the shader no longer inverts V; the captured KMS image now appears upright
+  (panel at the bottom, text readable).
+- **Cursor**: Xvfb now runs with `-shmem` and the wrapper sets the root cursor with
+  `xsetroot -cursor_name left_ptr`; CRD input alignment verified by clicking the panel clock (calendar
+  popup changes the captured screen).
+- **XShm sink**: with Xvfb `-shmem`, MIT-SHM works; XShmPutImage cost dropped from ~5-7 ms to **0.05 ms**.
+- **Uncapped fps**: capture now runs at **~73-75 fps** (readback `glReadPixels` ~13 ms is the remaining
+  limit), well above the 60 fps CRD client cap. Hardware headroom is higher; the readback is the next
+  optimization target.
+- Production: `drm-capture.service` owns :7; `wayland-bridge` (KWin ScreenCast) stays disabled; both CRD
+  hosts and the libei input relay are attached to :7.
