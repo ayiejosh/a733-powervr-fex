@@ -52,3 +52,31 @@ never starts. Supporting observations:
 This needs a kwin crash backtrace (drkonqi/core dump) and a fix or a supervised retry that restarts
 the GPU driver/session before falling back. **X11 remains the default autologin session** meanwhile
 (`Session=plasmax11`); the native session is opt-in via `Session=plasma-native`.
+
+## Resolution (2026-11-28 22:50): root causes of the cold-boot crash
+
+The crashes were a chain of environment/boot bugs, not a Mesa or GPU-firmware fault:
+
+1. **Boot selector fell back to the vendor driver.** `open-driver-select.sh` checked for `powervr`
+   binding only 2 s after `modprobe`; the open driver needs a few seconds to load firmware and bind,
+   so the selector saw `bound=driver`, fell back to `pvrsrvkm`, and the native session then ran
+   kwin+zink against the vendor kernel -> `vkCreateInstance VK_ERROR_INCOMPATIBLE_DRIVER`.
+   Fix: the selector now waits up to 20 s for the bind and logs the real result.
+2. **Global `KWIN_COMPOSE=O2ES`** (shipped in the session environment) forced kwin's OpenGL ES path,
+   which failed with `Could not initialize rendering context` even though EGL/GBM worked standalone.
+   Fix: `UnsetEnvironment=KWIN_COMPOSE` for the Wayland kwin unit.
+3. **Leaked `DISPLAY` / `WAYLAND_DISPLAY`** into the user manager made kwin pick the wrong backend
+   (X11 windowed or nested Wayland). Fix: `UnsetEnvironment=DISPLAY WAYLAND_DISPLAY` on the kwin unit
+   and in `startplasma-native`.
+4. **Mesa layout:** the session uses the patched Mesa in `/opt/mesa-native` (LD_LIBRARY_PATH in the
+   kwin drop-in + `startplasma-native`), while the Debian Mesa packages stay installed for the X11
+   fallback. This removes the earlier "system 26.3 breaks Xorg" problem.
+5. Portal ScreenCast permission is approved once (with "restore on future sessions"); afterwards the
+   bridge starts without a prompt, so CRD comes up unattended.
+
+Verified afterwards: native session `Compositing Type: OpenGL`, renderer `zink Vulkan ...PowerVR`,
+Xwayland Dolphin, bridge Xvfb :7 live (100% painted), CRD host "Host ready" on :7, Alt+F2 through
+:7 -> KRunner, and `session-x11.sh` -> X11 desktop 1280x1024 100% -> `session-wayland.sh` -> GPU
+Wayland again.
+
+Helper scripts: `/usr/local/sbin/session-wayland.sh`, `/usr/local/sbin/session-x11.sh`.
