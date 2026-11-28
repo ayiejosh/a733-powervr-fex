@@ -1,0 +1,200 @@
+diff --git a/pvr_device.c b/pvr_device.c
+index 9079872..cd42275 100644
+--- a/pvr_device.c
++++ b/pvr_device.c
+@@ -23,6 +23,7 @@
+ #include <linux/firmware.h>
+ #include <linux/gfp.h>
+ #include <linux/interrupt.h>
++#include <linux/of.h>
+ #include <linux/platform_device.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/reset.h>
+@@ -92,6 +93,53 @@ pvr_device_reg_init(struct pvr_device *pvr_dev)
+  *  * Any error returned by devm_clk_get(), or
+  *  * Any error returned by devm_clk_get_optional().
+  */
++/* --- Core clock rate (board DT override) --- */
++static unsigned int clk_rate_mhz;
++module_param(clk_rate_mhz, uint, 0644);
++MODULE_PARM_DESC(clk_rate_mhz,
++		 "Cap the PowerVR core clock in MHz (0 = DT clk_rate, capped at the vendor-validated 1008 MHz)");
++
++#define PVR_CLK_RATE_VENDOR_MAX_HZ 1008000000UL
++
++/* Applies the board DT clk_rate (the A733 overlay requests 1.104 GHz) to the core
++ * clock, capped at the vendor driver's validated maximum. The open driver used
++ * to leave the clock at the CCF default (840 MHz), which made it slower than
++ * vendor on ALU-bound shaders. */
++static void pvr_device_clk_rate_apply(struct pvr_device *pvr_dev)
++{
++	struct drm_device *drm_dev = from_pvr_device(pvr_dev);
++	unsigned long wanted = 0, actual;
++	u32 dt_rate = 0;
++
++	if (of_property_read_u32(drm_dev->dev->of_node, "clk_rate", &dt_rate) == 0)
++		wanted = dt_rate;
++	if (clk_rate_mhz)
++		wanted = (unsigned long)clk_rate_mhz * 1000000UL;
++	if (!wanted)
++		return;
++	if (wanted > PVR_CLK_RATE_VENDOR_MAX_HZ)
++		wanted = PVR_CLK_RATE_VENDOR_MAX_HZ;
++	/* The board mux (gpu0) only rounds to 840 MHz; the vendor driver raises
++	 * the parent PLL instead (parent set to 1008, mux divides). Do both. */
++	if (clk_get_parent(pvr_dev->core_clk)) {
++		struct clk *parent = clk_get_parent(pvr_dev->core_clk);
++
++		if (clk_set_rate(parent, wanted))
++			dev_warn(drm_dev->dev, "failed to set parent clock to %lu Hz\n",
++				 wanted);
++		else
++			dev_info(drm_dev->dev, "parent clock set to %lu Hz\n",
++				 clk_get_rate(parent));
++	}
++	if (clk_set_rate(pvr_dev->core_clk, wanted)) {
++		dev_warn(drm_dev->dev, "failed to set core clock to %lu Hz\n", wanted);
++		return;
++	}
++	actual = clk_get_rate(pvr_dev->core_clk);
++	dev_info(drm_dev->dev, "core clock set to %lu Hz (requested %lu)\n",
++		 actual, wanted);
++}
++
+ static int pvr_device_clk_init(struct pvr_device *pvr_dev)
+ {
+ 	struct drm_device *drm_dev = from_pvr_device(pvr_dev);
+@@ -128,6 +176,8 @@ static int pvr_device_clk_init(struct pvr_device *pvr_dev)
+ 	pvr_dev->sys_clk = sys_clk;
+ 	pvr_dev->mem_clk = mem_clk;
+ 
++	pvr_device_clk_rate_apply(pvr_dev);
++
+ 	return 0;
+ }
+ 
+diff --git a/pvr_queue.c b/pvr_queue.c
+index abb1fa7..c77da0f 100644
+--- a/pvr_queue.c
++++ b/pvr_queue.c
+@@ -950,7 +950,7 @@ static void pvr_queue_start(struct pvr_queue *queue)
+ 		}
+ 	}
+ 
+-	drm_sched_start(&queue->scheduler, true); /* 6.6: bool full_recovery */
++	drm_sched_start(&queue->scheduler, false); /* 6.6: bool full_recovery - FALSE on start: true wedges normal jobs (bisect 2026-11-27) */
+ }
+ 
+ /**
+@@ -963,6 +963,65 @@ static void pvr_queue_start(struct pvr_queue *queue)
+  * Return:
+  *  * DRM_GPU_SCHED_STAT_NOMINAL.
+  */
++#define PVR_TIMEOUT_DUMP_JOBS 8
++#define PVR_TIMEOUT_DUMP_DEPS 4
++
++/*
++ * Cheap post-timeout diagnostics: dump the pending jobs of the timed-out queue with their dependency
++ * fences (context/seqno) and the in-flight counts of the other queues. Lines deliberately do NOT
++ * contain "Job timeout" so the wedge guard and health checks only count the real timeout line.
++ */
++static void pvr_timeout_dump_pending(struct pvr_queue *queue)
++{
++	struct drm_gpu_scheduler *sched = &queue->scheduler;
++	struct pvr_job *job;
++	u32 n = 0;
++
++	list_for_each_entry(job, &sched->pending_list, base.list) {
++		struct dma_fence *fence;
++		unsigned long idx;
++		u32 deps = 0, shown = 0;
++
++		xa_for_each(&job->base.dependencies, idx, fence) {
++			if (shown < PVR_TIMEOUT_DUMP_DEPS) {
++				dev_warn(sched->dev,
++					 "pvr timeout dump: q=%s pending[%u] dep fence ctx=%llu seqno=%llu\n",
++					 sched->name, n, fence->context, fence->seqno);
++				shown++;
++			}
++			deps++;
++		}
++		dev_warn(sched->dev,
++			 "pvr timeout dump: q=%s pending[%u] job=%u type=%u cmd_type=%u ctx_id=%u deps=%u\n",
++			 sched->name, n, job->id, job->type, job->fw_ccb_cmd_type,
++			 job->ctx->ctx_id, deps);
++		if (++n >= PVR_TIMEOUT_DUMP_JOBS)
++			break;
++	}
++	if (!n)
++		dev_warn(sched->dev, "pvr timeout dump: q=%s no pending jobs\n", sched->name);
++}
++
++static void pvr_timeout_dump_queues(struct pvr_device *pvr_dev)
++{
++	struct pvr_queue *queue;
++
++	mutex_lock(&pvr_dev->queues.lock);
++	list_for_each_entry(queue, &pvr_dev->queues.active, node)
++		dev_warn(pvr_dev->base.dev,
++			 "pvr timeout dump: active queue type=%u fence_ctx=%llu ufo=%u in_flight=%d\n",
++			 queue->type, queue->job_fence_ctx.id,
++			 queue->timeline_ufo.value ? *queue->timeline_ufo.value : 0,
++			 atomic_read(&queue->in_flight_job_count));
++	list_for_each_entry(queue, &pvr_dev->queues.idle, node)
++		dev_warn(pvr_dev->base.dev,
++			 "pvr timeout dump: idle queue type=%u fence_ctx=%llu ufo=%u in_flight=%d\n",
++			 queue->type, queue->job_fence_ctx.id,
++			 queue->timeline_ufo.value ? *queue->timeline_ufo.value : 0,
++			 atomic_read(&queue->in_flight_job_count));
++	mutex_unlock(&pvr_dev->queues.lock);
++}
++
+ static enum drm_gpu_sched_stat
+ pvr_queue_timedout_job(struct drm_sched_job *s_job)
+ {
+@@ -971,8 +1030,16 @@ pvr_queue_timedout_job(struct drm_sched_job *s_job)
+ 	struct pvr_device *pvr_dev = queue->ctx->pvr_dev;
+ 	struct pvr_job *job;
+ 	u32 job_count = 0;
++	struct pvr_job *bad_job = container_of(s_job, struct pvr_job, base);
++	struct pvr_context *bad_ctx = queue->ctx;
+ 
+-	dev_err(sched->dev, "Job timeout\n");
++	/* Keep "Job timeout" as the first token: the wedge guard/health checks match on it. */
++	dev_err(sched->dev,
++		"Job timeout: queue=%s type=%u job=%u cmd_type=%u ctx_id=%u ctx_type=%u client=%s pid=%u in_flight=%d pending=%u faulty=%d\n",
++		sched->name, queue->type, bad_job->id, bad_job->fw_ccb_cmd_type,
++		bad_ctx->ctx_id, bad_ctx->type, bad_ctx->comm, bad_ctx->pid,
++		atomic_read(&queue->in_flight_job_count), job_count,
++		atomic_read(&bad_ctx->faulty));
+ 
+ 	/* Before we stop the scheduler, make sure the queue is out of any list, so
+ 	 * any call to pvr_queue_update_active_state_locked() that might happen
+@@ -990,6 +1057,9 @@ pvr_queue_timedout_job(struct drm_sched_job *s_job)
+ 
+ 	drm_sched_stop(sched, s_job);
+ 
++	pvr_timeout_dump_pending(queue);
++	pvr_timeout_dump_queues(pvr_dev);
++
+ 	/* Re-assign job parent fences. */
+ 	list_for_each_entry(job, &sched->pending_list, base.list) {
+ 		job->base.s_fence->parent = dma_fence_get(job->done_fence);
+@@ -1010,7 +1080,7 @@ pvr_queue_timedout_job(struct drm_sched_job *s_job)
+ 	}
+ 	mutex_unlock(&pvr_dev->queues.lock);
+ 
+-	drm_sched_start(sched, true); /* 6.6: bool full_recovery */
++	drm_sched_start(sched, false); /* 6.6: bool full_recovery - false too: true wedges jobs (bisect 2026-11-27) */
+ 
+ 	return DRM_GPU_SCHED_STAT_NOMINAL;
+ }
+@@ -1389,7 +1459,7 @@ struct pvr_queue *pvr_queue_create(struct pvr_context *ctx,
+ 		.num_rqs = 1,
+ 		.credit_limit = 64 * 1024,
+ 		.hang_limit = 1,
+-		.timeout = msecs_to_jiffies(500),
++		.timeout = msecs_to_jiffies(2000),
+ 		.timeout_wq = pvr_dev->sched_wq,
+ 		.name = "pvr-queue",
+ 		.dev = pvr_dev->base.dev,
