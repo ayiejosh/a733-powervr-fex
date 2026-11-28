@@ -188,3 +188,13 @@ Simplification tested: dropping `videoconvert` and negotiating BGRx directly wor
 (`pipewiresrc ! queue leaky ! video/x-raw,format=BGRx ! ximagesink`); measured source 30-36 fps,
 sink ~25 fps, p50 latency ~125 ms - identical to the videoconvert pipeline. The remaining sink
 limit is the XShm write into Xvfb, not the converter element.
+
+## Custom consumer / 60 fps attempt (2026-11-29 00:41)
+
+- A minimal PipeWire consumer (Format pod with `maxFramerate=60/1`, pipewiresrc-style
+  `SPA_PARAM_Buffers`+meta update) connects and negotiates BGRx 1280x1024, but receives **0 frames**
+  while the bridge consumer is active -> the portal node only feeds the bridge's authorized consumer.
+- An LD_PRELOAD shim appending a `maxFramerate=60/1` EnumFormat to `pw_stream_connect` was tried on the
+  production bridge; it destabilized it (XIO crash loop) and was reverted. Production is stable again.
+- Remaining clean routes: patch `pipewiresrc` (GStreamer plugin) to request maxFramerate, or run a custom
+  consumer as the sole consumer of its own portal session (needs the full buffer/latency negotiation).
