@@ -263,3 +263,21 @@ Xwayland). With both, 1280x1000 glxgears on Xwayland went to **57-59 fps** (idle
 zink modifier errors dropped from per-frame to ~10/min. Results varied (22-59) across session restarts,
 so a clean reboot is needed to confirm reproducibility. KWin compositor effects blur/contrast were also
 disabled for the last ~1 fps.
+
+## Why local fps is not 60 for X11 apps (2026-11-29 01:58)
+
+Measured on the live board with CRD stopped:
+
+| path | vsync (fifo) | vsync off |
+|---|---|---|
+| **native Wayland** (glmark2-wayland) | **60.0 FPS / 16.87 ms** | 232 FPS |
+| Xwayland X11 app (glxgears 1280x1000) | 57.4-57.9 | 639 FPS |
+| X11 session GPU glamor (glxgears 1200x1000) | 40-55 | 107 FPS |
+
+Conclusions:
+- Hardware is not the limit: native Wayland is exactly 60.0 and vsync-off reaches hundreds of fps.
+- The ~57-58 fps for X11 apps comes from the **Xwayland presentation path** (frame pacing/scheduling),
+  not from rendering or the display.
+- The X11 session is even lower (~40-55) because of the Xorg/glamor present path.
+- Xwayland zink also still logs occasional `vkCreateImage failed` (dmabuf modifiers); Mesa-side prototype
+  patches (linear-only / no modifiers) gave unstable results and were reverted.
