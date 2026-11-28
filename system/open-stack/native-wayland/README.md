@@ -366,3 +366,16 @@ portal bridge (Xvfb :7 is then owned by the bridge again).
   optimization target.
 - Production: `drm-capture.service` owns :7; `wayland-bridge` (KWin ScreenCast) stays disabled; both CRD
   hosts and the libei input relay are attached to :7.
+
+## Final own-capture polish (2026-11-29 03:15)
+
+- Orientation correct (shader V flip removed), verified with multiple upright screenshots.
+- XShm sink with Xvfb `-shmem`: put cost ~0.05 ms; raw capture **~78-92 fps** uncapped (readback ~12 ms),
+  while CRD caps at 60 as expected.
+- Static-frame check: 5 screenshots one second apart are byte-identical (no flicker/tearing on idle).
+- Input mapping verified after the flip fix: clicking the panel clock opens the calendar in the captured
+  screen.
+- Cursor: Xvfb root cursor set to `left_ptr`; the capture itself contains no baked cursor (CRD draws its
+  own), so no duplicate X arrow.
+- Flicker seen earlier came from the leftover glxgears test window plus global vsync-off/tearing; that env
+  was removed and test apps killed. The desktop session is vsync-on again while the capture stays >60.
