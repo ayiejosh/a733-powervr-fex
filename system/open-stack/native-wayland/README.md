@@ -99,3 +99,22 @@ Units: `crd-mirror-x7.service` (account 1) and `crd-mirror-x7-2.service` (accoun
 Scripts: `wayland-x11-bridge/scripts/crd-fex-mirror-x7.sh` and `…-x7-2.sh` (account 2 differs only in
 HOME/config, XDG_RUNTIME_DIR and CPU set). Both hosts were verified `Host ready` with `DISPLAY=:7`.
 The legacy `:0` units (`crd-mirror`, `crd-mirror2`) are disabled — they were the black-screen cause.
+
+## CRD cursor: one aligned pointer (2026-11-28 23:35)
+
+Two cursors were visible because the PipeWire screencast had the compositor cursor **embedded**
+(`cursor_mode=2`) while CRD also draws its own client cursor, and the input relay used **relative**
+uinput deltas while assuming a stale sink/logical size (1920x1080 / 1422x800 instead of 1280x1024),
+so the remote pointer drifted from the client cursor.
+
+Fix:
+- bridge runs with `--cursor-hidden` (portal `cursor_mode=1`); only CRD's own cursor is drawn.
+- input relay switched to **libei RemoteDesktop** (`tools/input_bridge.py --backend libei`), which
+  gives an absolute pointer + keyboard; `sink_to_logical` now maps from the real Xvfb size
+  (`d.screen()`) to the EIS region parsed from the shim READY line (1280x1024 on this board).
+- `wayland-input-libei.service` runs it as radxa with the user DBUS/XDG env and auto-accepts the
+  "Remote control requested" portal dialog by pressing Enter a few times; the old relative-uinput
+  service is disabled.
+
+Verified: moving the X pointer on :7 to (1000,800) puts the Wayland cursor at ~(1002,806); `Super`
+opens the application launcher; the :7 stream contains no embedded cursor.
