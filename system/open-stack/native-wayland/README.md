@@ -61,7 +61,11 @@ The crashes were a chain of environment/boot bugs, not a Mesa or GPU-firmware fa
    binding only 2 s after `modprobe`; the open driver needs a few seconds to load firmware and bind,
    so the selector saw `bound=driver`, fell back to `pvrsrvkm`, and the native session then ran
    kwin+zink against the vendor kernel -> `vkCreateInstance VK_ERROR_INCOMPATIBLE_DRIVER`.
-   Fix: the selector now waits up to 20 s for the bind and logs the real result.
+   Fix: the selector now watches the **bind signal itself** - the sysfs driver symlink
+   `/sys/bus/platform/devices/1800000.gpu/driver` that the kernel sets at bind (the same event udev
+   exposes as `ACTION=bind`) - at 50 ms granularity, breaking as soon as it reads `powervr`
+   (typical: ~1-2 s). The 5 s cap only bounds a genuinely failed/deferred probe, and the dmesg tail is
+   logged before falling back.
 2. **Global `KWIN_COMPOSE=O2ES`** (shipped in the session environment) forced kwin's OpenGL ES path,
    which failed with `Could not initialize rendering context` even though EGL/GBM worked standalone.
    Fix: `UnsetEnvironment=KWIN_COMPOSE` for the Wayland kwin unit.
