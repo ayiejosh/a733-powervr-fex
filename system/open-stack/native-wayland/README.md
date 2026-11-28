@@ -295,3 +295,18 @@ Owner request: uncap everything first, verify, then revisit vsync 60.
   independent of client vsync. Verifying "max fps" through CRD will still show ~26-30 fps.
 - Production verified after the change: bridge streaming, :7 100 % painted, both CRD hosts on :7,
   input relay active.
+
+## KWin ScreenCast speed and DMABuf attempt (2026-11-29 02:1x)
+
+- Max-throughput mode verified: native Wayland 260 fps (immediate) / 60 fps (fifo); Xwayland GL
+  616 fps (vsync off) / 57.5 fps (vsync); all functioning, CRD hosts on :7.
+- KWin ScreenCast producer measured ~23-33 fps with the normal memfd/BGRx consumer; bridge sink ~26 fps.
+- Forcing the consumer to request `video/x-raw(memory:DMABuf)` fails:
+  - generic caps: "No supported formats found";
+  - `format=BGRx` / `format=BGRA`: KWin returns "unhandled format" (its `testCreateDmaBuf`
+    cannot use the offered modifiers on this pvr Vulkan driver).
+  So KWin falls back to rendering into memfd at ~30 fps; the dmabuf zero-copy path is blocked by the
+  open PowerVR Vulkan dmabuf-modifier support.
+- To reach 60 in CRD, the next cheap test is lowering the captured resolution (fewer pixels for KWin's
+  per-frame render); otherwise it requires pvr Vulkan dmabuf support or KWin/Mesa changes.
+Production restored: bridge streaming, :7 100 %, both CRD hosts on :7, input relay active.
