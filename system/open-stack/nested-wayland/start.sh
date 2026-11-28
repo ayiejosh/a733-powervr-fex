@@ -17,6 +17,14 @@ if ! DISPLAY=:0 XAUTHORITY="${XAUTHORITY:-/nonexistent}" xdpyinfo >/dev/null 2>&
         export XAUTHORITY=/tmp/xa.radxa
     fi
 fi
+# KDE session environment: without these, KService looks for applications.menu instead of
+# plasma-applications.menu, so the app database and "Open With" lists come up empty.
+export XDG_MENU_PREFIX=plasma-
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=KDE
+export KDE_FULL_SESSION=true
+export KDE_SESSION_VERSION=6
+export DESKTOP_SESSION=plasma
 SOCK=wl-nested
 if [ -f "$R/pids" ]; then "$(dirname "$0")/stop.sh" || true; fi
 pkill -x kwin_wayland 2>/dev/null || true
@@ -34,9 +42,9 @@ echo "$!" > "$R/xwayland.pid"; echo "$N" > "$R/xdisplay"
 systemctl --user stop plasma-plasmashell 2>/dev/null || true
 sleep 1
 # App database for the nested session (empty "Choose Application" otherwise)
-kbuildsycoca6 >/dev/null 2>&1 || true
+env XDG_MENU_PREFIX=plasma- KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 XDG_CURRENT_DESKTOP=KDE XDG_SESSION_TYPE=wayland kbuildsycoca6 >/dev/null 2>&1 || true
 # Plasma shell software-rendered (Plasma's GL path needs EGL on Wayland; llvmpipe works with the Qt software backend)
-setsid env WAYLAND_DISPLAY=$SOCK DISPLAY=:$N QT_QUICK_BACKEND=software nohup plasmashell --no-respawn >"$R/plasma.log" 2>&1 &
+setsid env WAYLAND_DISPLAY=$SOCK DISPLAY=:$N QT_QUICK_BACKEND=software XDG_MENU_PREFIX=plasma- XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 DESKTOP_SESSION=plasma nohup plasmashell --no-respawn >"$R/plasma.log" 2>&1 &
 echo "$!" > "$R/plasma.pid"
 sleep 8
 # Fullscreen the compositor window on X11

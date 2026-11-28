@@ -29,6 +29,15 @@ Logs/pids: `/home/radxa/open-perf/nested-wayland/`.
 `evidence-nested-plasma-1280.png`: full-screen nested Plasma (panel, desktop icons, wallpaper) with a
 weston-terminal (Wayland) and `glxgears` (X11 via Xwayland) inside, on the X11 screen.
 
+## KDE session environment
+
+`start.sh` exports `XDG_MENU_PREFIX=plasma-`, `KDE_FULL_SESSION=true`, `KDE_SESSION_VERSION=6`,
+`XDG_CURRENT_DESKTOP=KDE`, `XDG_SESSION_TYPE=wayland` and runs `kbuildsycoca6` with them before
+starting plasmashell. Without these, KService looks for `applications.menu` instead of
+`plasma-applications.menu`: the application launcher and "Open With" dialogs come up **empty** and
+clicking a folder icon raises an empty "Choose Application" dialog. With the env, Dolphin opens
+folders and the launcher lists all apps (evidence: `evidence-nested-plasma-apps.png`).
+
 ## Limitations
 
 - Xwayland must be started with `-rootless`; without it the manual Xwayland maps a default
