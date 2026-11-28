@@ -38,6 +38,16 @@ starting plasmashell. Without these, KService looks for `applications.menu` inst
 clicking a folder icon raises an empty "Choose Application" dialog. With the env, Dolphin opens
 folders and the launcher lists all apps (evidence: `evidence-nested-plasma-apps.png`).
 
+## Qt software rendering (dialogs / System Settings)
+
+Nested Wayland clients cannot create EGL contexts on this compositor (Mesa llvmpipe has no
+`wl_drm` path with kwin windowed): Qt QML/Kirigami windows such as **System Settings, Display
+Configuration, file dialogs** failed with `EGL not available` / `QRhiGles2: Failed to create
+context` and never appeared. `start.sh` therefore exports `QT_QUICK_BACKEND=software`,
+`QT_OPENGL=software`, `LIBGL_ALWAYS_SOFTWARE=1`; the Display Configuration KCM now opens
+(evidence: `evidence-nested-display-config.png`). Resolution changes there do not resize the
+nested windowed output - set the size with `start.sh W H`.
+
 ## Limitations
 
 - Xwayland must be started with `-rootless`; without it the manual Xwayland maps a default
