@@ -137,3 +137,32 @@ Xvfb (XShm) -> VP8/AV1 encode -> client. So the screen is **composed once but co
 (PipeWire buffer, CPU conversion into Xvfb, CRD's own capture) plus encode; there is no second
 Wayland compositor and no extra scene render. The queue change cut ~180 ms of latency by dropping
 stale frames instead of displaying them late.
+
+## Experiments for 60 fps / fewer copies (2026-11-29 00:0x)
+
+Both requested alternatives were tested on separate resources so the production :7 bridge stayed up.
+
+### Option 2 - HW dmabuf bridge (`bridge.py --mode hw --display 8`)
+The dmabuf path produced an EGL import, but the GL framebuffer was incomplete:
+```
+bridge: READY 1280x1024 mode=hw fourcc=0x34325241 modifier=0x0 dmabuf=1
+bridge: READY 1280x1024 mode=hw ... dmabuf=0
+bridge: hw path failed (GL FBO incomplete after dmabuf import), falling back to the SW GStreamer path
+```
+So with the current EGL/GLX-on-Xvfb setup the dmabuf import is not usable; the bridge falls back to SW.
+No latency/fps gain, and the CPU readback/convert copies remain.
+
+### Option 3 - DRM/kmsgrab capture at 60 fps
+kmsgrab can access the scanout framebuffer, but the framebuffer format is 10-bit
+**ABGR2101010** (`fourcc 0x30334241`), which ffmpeg's kmsgrab does not support:
+```
+[kmsgrab] Framebuffer pixel format 30334241 is not a known supported format.
+```
+KWin's format preference list contains 10-bit formats first and no user-facing switch to force 8-bit
+output was found (`HDR/WCG: incapable` is reported, but the fb is still AB30). Therefore a 60 fps
+kmsgrab path needs either a custom DRM capture with 10-bit unpack, or a kwin/ffmpeg change.
+
+### Portal ceiling
+Asking the ScreenCast stream for 60 fps caps fails (`stream error: no more input formats`), and the
+measured source rate stays ~20-35 fps. 60 fps is not reachable through the portal bridge on this
+software stack.
