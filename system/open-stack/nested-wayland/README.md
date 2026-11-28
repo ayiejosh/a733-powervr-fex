@@ -36,5 +36,6 @@ weston-terminal (Wayland) and `glxgears` (X11 via Xwayland) inside, on the X11 s
 - The nested session is a window on X11; DRM/Plasma session (KMS) is still blocked (see
   `open-driver-perf/WAYLAND-BRIDGE-PROBES-2026-11-28.md`).
 - Input needs pointer focus on the nested window; Right Ctrl toggles input grab.
-- Two plasmashell instances cannot run at once (same D-Bus name): `start.sh` assumes the X11 shell is
-  hidden behind the fullscreen nested window; `stop.sh` restarts the X11 shell.
+- Two plasmashell instances cannot run at once (same D-Bus name): `start.sh` stops the X11
+  `plasma-plasmashell` before starting the nested one (`kwin_x11` stays for window management);
+  `stop.sh` restarts it.

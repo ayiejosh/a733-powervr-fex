@@ -23,6 +23,9 @@ for i in $(seq 1 20); do [ -S "$XDG_RUNTIME_DIR/$SOCK" ] && break; sleep 1; done
 N=2; while [ -e "/tmp/.X11-unix/X$N" ] && [ "$N" -lt 10 ]; do N=$((N+1)); done
 WAYLAND_DISPLAY=$SOCK nohup Xwayland :$N -noreset >"$R/xwayland.log" 2>&1 &
 echo "$!" > "$R/xwayland.pid"; echo "$N" > "$R/xdisplay"
+# Free the org.kde.plasmashell name: the nested shell replaces the X11 one (kwin_x11 stays for window management).
+systemctl --user stop plasma-plasmashell 2>/dev/null || true
+sleep 1
 # Plasma shell software-rendered (Plasma's GL path needs EGL on Wayland; llvmpipe works with the Qt software backend)
 WAYLAND_DISPLAY=$SOCK QT_QUICK_BACKEND=software nohup plasmashell --no-respawn >"$R/plasma.log" 2>&1 &
 echo "$!" > "$R/plasma.pid"
