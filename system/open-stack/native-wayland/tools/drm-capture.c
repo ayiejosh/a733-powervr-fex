@@ -125,7 +125,19 @@ int main(int argc,char**argv){
     }
     uint8_t*rgba=malloc((size_t)w*h*4);
     double t0=now_s();long frames=0;double tr=0,tc=0,tp=0; double tstat=t0;
+    int paced = getenv("CAPTURE_PACED") ? atoi(getenv("CAPTURE_PACED")) : 0;
+    int flip_mode = getenv("CAPTURE_FLIP") ? 1 : 0;
+    uint32_t last_fb = 0;
+    fprintf(stderr, "paced=%d\n", paced);
     while(dur<=0.0 || now_s()-t0<dur){
+        if(flip_mode){
+            drmModeCrtc *pc = drmModeGetCrtc(drmfd, crtc);
+            uint32_t pf = pc ? pc->buffer_id : 0;
+            if(pc) drmModeFreeCrtc(pc);
+            if(pf == last_fb) { usleep(300); continue; }
+            last_fb = pf;
+        }
+        if(paced){ drmVBlank vb; memset(&vb,0,sizeof vb); vb.request.type=DRM_VBLANK_RELATIVE; vb.request.sequence=1; drmWaitVBlank(drmfd,&vb); }
         drmModeCrtc*c=drmModeGetCrtc(drmfd,crtc);if(!c)break;uint32_t fbid=c->buffer_id;drmModeFreeCrtc(c);
         struct ent*e=get_ent(fbid);if(!e){usleep(1000);continue;}
         glBindFramebuffer(GL_FRAMEBUFFER,fbo);glViewport(0,0,w,h);
