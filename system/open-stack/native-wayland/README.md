@@ -118,3 +118,22 @@ Fix:
 
 Verified: moving the X pointer on :7 to (1000,800) puts the Wayland cursor at ~(1002,806); `Super`
 opens the application launcher; the :7 stream contains no embedded cursor.
+
+## CRD bridge latency / fps measurements (2026-11-28 23:45)
+
+Measured on the board (1280x1024, open driver, kwin zink compositing):
+
+| metric | value |
+|---|---|
+| portal screencast source fps (buffer probe) | ~20-35 fps, jittery |
+| Xvfb :7 sink fps (region-change counting, poll 330 Hz) | ~25.6 fps |
+| local input -> visible in bridge (Alt+F2 KRunner), 5 trials | p50 **125 ms** (112-147), after leaky queue |
+| same before the queue | p50 307 ms (246-377) |
+| CPU: bridge / Xvfb / CRD host | 9.7% / 8.6% / 14% |
+
+Pipeline: kwin composites once (GPU) -> portal ScreenCast (PipeWire) -> `pipewiresrc` ->
+`queue leaky` (new, drops stale frames) -> `videoconvert` -> `ximagesink` into Xvfb -> CRD captures
+Xvfb (XShm) -> VP8/AV1 encode -> client. So the screen is **composed once but copied ~3 times**
+(PipeWire buffer, CPU conversion into Xvfb, CRD's own capture) plus encode; there is no second
+Wayland compositor and no extra scene render. The queue change cut ~180 ms of latency by dropping
+stale frames instead of displaying them late.
