@@ -1,0 +1,40 @@
+# Nested Plasma Wayland session inside X11 (open stack, r8)
+
+Why: `kwin_wayland` cannot take the DRM/KMS path on this board (Mesa has no GBM/EGL driver for
+`sunxi-drm`; the vendor Mesa is the only one shipping `sunxi-drm_dri.so`). KWin 6.3 supports a
+**windowed mode** (`--x11-display`), so a full Plasma Wayland session can run inside the X11 desktop as
+a normal window. That gives the compatibility bridge without touching DRM:
+
+- Plasma Wayland desktop runs (kwin_wayland windowed + plasmashell), visible on the X11 screen;
+- X11 apps run inside it through Xwayland (started manually on `:2`; GLX works via llvmpipe);
+- Wayland clients render inside it;
+- input from the X11 side reaches the nested session (click to focus, Right Ctrl to grab; verified by
+  typing into a nested `weston-terminal`);
+- CRD (X11-only) mirrors `:0`, so the remote sees the nested Wayland desktop (fullscreen).
+
+## Usage
+
+```sh
+# start (fullscreen 1280x1024 nested Plasma on the X11 display :0)
+system/open-stack/nested-wayland/start.sh 1280 1024
+
+# stop and restore the X11 Plasma shell
+system/open-stack/nested-wayland/stop.sh
+```
+
+Logs/pids: `/home/radxa/open-perf/nested-wayland/`.
+
+## Evidence
+
+`evidence-nested-plasma-1280.png`: full-screen nested Plasma (panel, desktop icons, wallpaper) with a
+weston-terminal (Wayland) and `glxgears` (X11 via Xwayland) inside, on the X11 screen.
+
+## Limitations
+
+- Compositor and clients are **software-rendered** (llvmpipe) in this mode; GPU Vulkan still works for
+  apps that use it when the open driver is bound (`PVRSRV_FP16`/ICD setup from the open stack).
+- The nested session is a window on X11; DRM/Plasma session (KMS) is still blocked (see
+  `open-driver-perf/WAYLAND-BRIDGE-PROBES-2026-11-28.md`).
+- Input needs pointer focus on the nested window; Right Ctrl toggles input grab.
+- Two plasmashell instances cannot run at once (same D-Bus name): `start.sh` assumes the X11 shell is
+  hidden behind the fullscreen nested window; `stop.sh` restarts the X11 shell.
