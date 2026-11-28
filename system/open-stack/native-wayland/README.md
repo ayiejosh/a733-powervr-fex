@@ -248,3 +248,18 @@ So custom DRM capture as prototyped is **not better than the portal path** (~33 
 complexity. Reaching 60 would require GPU-side conversion into a CPU-cacheable linear buffer
 (EGL import + blit) or capturing at a lower resolution - both substantial projects.
 Production restored after the test.
+
+## Xwayland/zink modifier fix (2026-11-29 01:4x)
+
+Root cause of low local X11-app fps on the Wayland desktop: zink advertised the GPU's tiled dmabuf
+modifiers to Xwayland glamor, but the open PowerVR Vulkan driver cannot import them:
+`MESA: error: ZINK: vkCreateImage failed (VK_ERROR_INVALID_DRM_FORMAT_MODIFIER_EXT)` + `Error getting buffer`,
+so Xwayland fell into a slow path (glxgears ~18-25 fps at 1280).
+
+Fix: local Mesa patch in `zink_query_dmabuf_modifiers()` - for
+`VK_DRIVER_ID_IMAGINATION_OPEN_SOURCE_MESA` report only `DRM_FORMAT_MOD_LINEAR`; plus a
+`/usr/bin/Xwayland` wrapper that exports `/opt/mesa-native` LD paths (KWin strips LD_LIBRARY_PATH for
+Xwayland). With both, 1280x1000 glxgears on Xwayland went to **57-59 fps** (idle, CRD stopped) and
+zink modifier errors dropped from per-frame to ~10/min. Results varied (22-59) across session restarts,
+so a clean reboot is needed to confirm reproducibility. KWin compositor effects blur/contrast were also
+disabled for the last ~1 fps.
