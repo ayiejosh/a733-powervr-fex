@@ -451,3 +451,18 @@ Measured (10 s run, CRD hosts active):
   max 83; KMS -> sink is the readback itself (~11-13 ms) + poll, so the remaining large term is
   Xwayland/kwin compositor latency (~36 ms) and then CRD/FEX encode.
 - Idle fps is low by design (no flips, no captures); Xvfb keeps the last frame, CRD captures damage.
+
+## Compositor regression to ~30 fps (2026-11-29 08:50)
+
+After the mode/triple-buffer/KWin experiments, KWin composites at ~30 fps even after clean reboots:
+glmark2-wayland fifo 31-34 fps, Xwayland glxgears ~30 fps, while offscreen rendering is 433 fps and the
+CRTC is 1280x1024@60 (108 MHz, 1688x1066, vblank measured 60.1 Hz). Resolution scaling (640x480 -> ~55,
+1024x768 -> ~46, 1280x1024 -> ~32) shows the compositing/present path costs ~30 ms per frame.
+
+Tried without effect: KWIN_COMPOSE O2/O2ES/unset, MESA_VK_WSI_PRESENT_MODE immediate/fifo/mailbox/unset,
+KWIN_DRM_DISABLE_BUFFER_READABILITY_CHECKS, KWIN_DRM_NO_ATOMIC, triple-buffer off (made it worse),
+system-vs-/opt Mesa, effect unloading, output-config reset, kwin restarts, open-driver unbind/rebind,
+two reboots. Capture daemon, CRD hosts and cursor watcher are running normally; the bridge itself is fine
+(edge capture ~59 fps under motion previously, latency p50 53 ms) but the compositor now caps everything
+at 30 fps. Next step: full power cycle (cold reset of the PowerVR firmware/hardware); soft reboots do not
+reset it.
