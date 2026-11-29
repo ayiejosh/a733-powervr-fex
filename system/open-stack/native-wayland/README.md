@@ -499,3 +499,13 @@ before.
 - motion audit: 704/736 unique frames (95.7 %, no duplicates), latency p50 **57.9 ms**, p95 71.8 ms
   (same as before within noise; remaining terms are ~36 ms compositor + ~11-15 ms GPU readback).
 - :7 sink 100 %, both CRD hosts ready, cursor arrow, FEX-2611.
+
+## KWin restart reintroduces the 30 fps state (2026-11-29 09:25)
+
+Testing KWin's latency policy: setting `[Compositing] LatencyPolicy=Lowest` made things worse
+(glmark2 29 fps, audit p50 116 ms, coverage 153/611), so it was removed. But **restarting
+display-manager after the cold reset brought the 30 fps compositor state back**, even with the policy
+reverted. Warm reboot and driver rebind do not clear it; only a full power cycle does.
+Conclusion: the PowerVR/KWin present state degrades on every KWin session restart after the first start
+following a cold boot, and is only reset by removing power. Avoid unnecessary display-manager restarts;
+schedule a cold power cycle before any further compositor work.
