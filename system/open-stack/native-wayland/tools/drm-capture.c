@@ -129,7 +129,7 @@ int main(int argc,char**argv){
     int tick = getenv("CAPTURE_TICK") ? atoi(getenv("CAPTURE_TICK")) : 0;
     int edge = getenv("CAPTURE_EDGE") ? atoi(getenv("CAPTURE_EDGE")) : 0;
     int seqmode = getenv("CAPTURE_SEQ") ? atoi(getenv("CAPTURE_SEQ")) : 1;
-    uint64_t last_seq = 0; int have_seq = 0;
+    uint64_t last_seq = 0; int have_seq = 0; uint32_t last_cap_fb = 0;
     uint32_t seen_fb = 0;
     const long PERIOD_NS = 16647578L; /* 60.07 Hz */
     struct timespec next_tick; next_tick.tv_sec = 0; next_tick.tv_nsec = 0;
@@ -153,6 +153,11 @@ int main(int argc,char**argv){
             if(drmCrtcGetSequence(drmfd, crtc, &sq, NULL) == 0){
                 if(have_seq && sq == last_seq){ struct timespec ss={0,300000}; nanosleep(&ss,NULL); continue; }
                 last_seq = sq; have_seq = 1;
+                drmModeCrtc *qc = drmModeGetCrtc(drmfd, crtc);
+                uint32_t qf = qc ? qc->buffer_id : 0;
+                if(qc) drmModeFreeCrtc(qc);
+                if(qf && qf == last_cap_fb) continue;
+                last_cap_fb = qf;
             }
         }
         if(edge){
