@@ -439,3 +439,15 @@ Measured (10 s run, CRD hosts active):
   - generator -> :7 appearance latency p50 **66 ms**, p95 83 ms, min 44, max 104 ms.
 - So frames are not "instant": ~4 frames of end-to-end latency plus ~4 % drops even before CRD's
   encode/network. Needs frame-locked capture at 60 Hz and lower sink sampling overhead.
+
+## Frame-locked capture: edge-triggered on flip (2026-11-29 08:14)
+
+- Modes tested: absolute-vblank sleep (57.8 fps, misses), 60 Hz monotonic tick (59.7 fps, phase drift
+  ~25 ms bridge latency), **edge-triggered on `crtc->buffer_id` change (default)**.
+- Edge mode polls the current scanout buffer at 150 us; on change it captures immediately. Under motion it
+  captures ~59 fps with **no duplicate sink frames** and about 3 % skipped source frames (the generator
+  runs ~61.6 fps, so some frames are never presented by the 60 Hz compositor).
+- Image-based audit with edge capture: generator -> :7 latency **p50 53.3 ms, p95 67.5 ms**, min 40,
+  max 83; KMS -> sink is the readback itself (~11-13 ms) + poll, so the remaining large term is
+  Xwayland/kwin compositor latency (~36 ms) and then CRD/FEX encode.
+- Idle fps is low by design (no flips, no captures); Xvfb keeps the last frame, CRD captures damage.
