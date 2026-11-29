@@ -127,7 +127,9 @@ int main(int argc,char**argv){
     double t0=now_s();long frames=0;double tr=0,tc=0,tp=0; double tstat=t0;
     int paced = getenv("CAPTURE_PACED") ? atoi(getenv("CAPTURE_PACED")) : 0;
     int tick = getenv("CAPTURE_TICK") ? atoi(getenv("CAPTURE_TICK")) : 0;
-    int edge = getenv("CAPTURE_EDGE") ? atoi(getenv("CAPTURE_EDGE")) : 1;
+    int edge = getenv("CAPTURE_EDGE") ? atoi(getenv("CAPTURE_EDGE")) : 0;
+    int seqmode = getenv("CAPTURE_SEQ") ? atoi(getenv("CAPTURE_SEQ")) : 1;
+    uint64_t last_seq = 0; int have_seq = 0;
     uint32_t seen_fb = 0;
     const long PERIOD_NS = 16647578L; /* 60.07 Hz */
     struct timespec next_tick; next_tick.tv_sec = 0; next_tick.tv_nsec = 0;
@@ -146,6 +148,13 @@ int main(int argc,char**argv){
     uint32_t last_fb = 0;
     fprintf(stderr, "paced=%d\n", paced);
     while(dur<=0.0 || now_s()-t0<dur){
+        if(seqmode){
+            uint64_t sq = 0;
+            if(drmCrtcGetSequence(drmfd, crtc, &sq, NULL) == 0){
+                if(have_seq && sq == last_seq){ struct timespec ss={0,300000}; nanosleep(&ss,NULL); continue; }
+                last_seq = sq; have_seq = 1;
+            }
+        }
         if(edge){
             for(;;){
                 drmModeCrtc *ec = drmModeGetCrtc(drmfd, crtc);

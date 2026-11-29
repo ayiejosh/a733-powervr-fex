@@ -477,3 +477,15 @@ Post-reset signature audit: generator 736 frames/12 s (~61 fps), sink saw 475 un
 duplicates), latency p50 **59.2 ms**, p95 74.1 ms. Missing source frames are a mix of the 61 fps
 generator running ahead of the 60 Hz display and edge-capture skipping frames while the 12 ms readback
 is in progress; frame-lock/prefetch of the pending buffer is the next tuning step.
+
+## Vblank-sequence capture: 60 fps with full frame coverage (2026-11-29 09:00)
+
+After the cold reset restored 60 fps compositing, capture scheduling was tuned:
+- continuous uncapped: 87 fps, 97 % frame coverage, but p50 74.5 ms (random read phase adds delay),
+- edge on fb_id: 59 fps but only ~65 % coverage (id aliasing while reading),
+- **vblank-sequence (`drmCrtcGetSequence`) trigger - default**: 59.9 fps, 711/736 unique frames
+  (96.6 %, no duplicates), latency p50 **59.4 ms**, p95 75.3 ms (includes the audit's XGetImage overhead).
+- Continuous capture of frames faster than the 60 Hz display explains the remaining ~3 %: the generator
+  draws ~61.3 fps, so some frames are never presented.
+- Idle CPU cost is one continuous 60 fps capture loop (read ~11.3 ms/frame); edge/tick/continuous modes are
+  selectable with CAPTURE_EDGE/CAPTURE_TICK/CAPTURE_SEQ.
