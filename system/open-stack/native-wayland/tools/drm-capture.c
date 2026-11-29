@@ -126,10 +126,47 @@ int main(int argc,char**argv){
     uint8_t*rgba=malloc((size_t)w*h*4);
     double t0=now_s();long frames=0;double tr=0,tc=0,tp=0; double tstat=t0;
     int paced = getenv("CAPTURE_PACED") ? atoi(getenv("CAPTURE_PACED")) : 0;
+    int tick = getenv("CAPTURE_TICK") ? atoi(getenv("CAPTURE_TICK")) : 0;
+    int edge = getenv("CAPTURE_EDGE") ? atoi(getenv("CAPTURE_EDGE")) : 1;
+    uint32_t seen_fb = 0;
+    const long PERIOD_NS = 16647578L; /* 60.07 Hz */
+    struct timespec next_tick; next_tick.tv_sec = 0; next_tick.tv_nsec = 0;
+    if(tick){
+        drmVBlank gv; memset(&gv,0,sizeof gv); gv.request.type=DRM_VBLANK_RELATIVE; gv.request.sequence=1;
+        if(drmWaitVBlank(drmfd,&gv)==0){
+            next_tick.tv_sec = gv.reply.tval_sec;
+            next_tick.tv_nsec = (long)gv.reply.tval_usec * 1000L;
+        } else { clock_gettime(CLOCK_MONOTONIC,&next_tick); }
+        next_tick.tv_nsec += PERIOD_NS;
+        if(next_tick.tv_nsec >= 1000000000L){ next_tick.tv_sec++; next_tick.tv_nsec -= 1000000000L; }
+    }
+    uint32_t next_vblank = 0;
+    if(paced){ drmVBlank gv; memset(&gv,0,sizeof gv); gv.request.type=0; gv.request.sequence=0; if(drmWaitVBlank(drmfd,&gv)==0) next_vblank=gv.reply.sequence+1; }
     int flip_mode = getenv("CAPTURE_FLIP") ? 1 : 0;
     uint32_t last_fb = 0;
     fprintf(stderr, "paced=%d\n", paced);
     while(dur<=0.0 || now_s()-t0<dur){
+        if(edge){
+            for(;;){
+                drmModeCrtc *ec = drmModeGetCrtc(drmfd, crtc);
+                uint32_t ef = ec ? ec->buffer_id : 0;
+                if(ec) drmModeFreeCrtc(ec);
+                if(ef && ef != seen_fb){ seen_fb = ef; break; }
+                struct timespec es = {0, 150000}; nanosleep(&es,NULL);
+            }
+        }
+        if(tick){
+            clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next_tick, NULL);
+            next_tick.tv_nsec += PERIOD_NS;
+            if(next_tick.tv_nsec >= 1000000000L){ next_tick.tv_sec++; next_tick.tv_nsec -= 1000000000L; }
+            struct timespec nw; clock_gettime(CLOCK_MONOTONIC,&nw);
+            if(nw.tv_sec > next_tick.tv_sec || (nw.tv_sec == next_tick.tv_sec && nw.tv_nsec > next_tick.tv_nsec)) next_tick = nw;
+        }
+        if(paced && next_vblank){
+            drmVBlank wv; memset(&wv,0,sizeof wv);
+            wv.request.type=0; wv.request.sequence=next_vblank;
+            if(drmWaitVBlank(drmfd,&wv)==0) next_vblank=wv.reply.sequence+1; else next_vblank++;
+        }
         if(flip_mode){
             drmModeCrtc *pc = drmModeGetCrtc(drmfd, crtc);
             uint32_t pf = pc ? pc->buffer_id : 0;
