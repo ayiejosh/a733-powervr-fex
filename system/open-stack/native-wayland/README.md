@@ -489,3 +489,13 @@ After the cold reset restored 60 fps compositing, capture scheduling was tuned:
   draws ~61.3 fps, so some frames are never presented.
 - Idle CPU cost is one continuous 60 fps capture loop (read ~11.3 ms/frame); edge/tick/continuous modes are
   selectable with CAPTURE_EDGE/CAPTURE_TICK/CAPTURE_SEQ.
+
+## Refinement: idle capture CPU cut 90 % with unchanged-buffer skip (2026-11-29 09:04)
+
+The vblank-sequence trigger now checks `crtc->buffer_id` after each sequence change and skips the
+readback when the scanout buffer is unchanged (static screen). Under motion it captures every flip as
+before.
+- idle capture CPU: ~83 % -> **~2-6 %** of one core,
+- motion audit: 704/736 unique frames (95.7 %, no duplicates), latency p50 **57.9 ms**, p95 71.8 ms
+  (same as before within noise; remaining terms are ~36 ms compositor + ~11-15 ms GPU readback).
+- :7 sink 100 %, both CRD hosts ready, cursor arrow, FEX-2611.
