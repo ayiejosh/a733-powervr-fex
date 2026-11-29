@@ -425,3 +425,17 @@ Measured (10 s run, CRD hosts active):
   (~**1.63x** faster JIT/emulation). CRD host `--version` works; both CRD services now launch
   `/opt/fex-test/bin/FEX`, hosts report "Host ready", :7 sink painted 100 %, idle host CPU ~10-11 %.
 - Old `/opt/fex` remains as fallback; change the two scripts back to `/opt/fex/bin/FEXInterpreter` to revert.
+
+## Cursor replaced by a 1-bit arrow; image-based frame audit (2026-11-29 08:10)
+
+- The white-box cursor was the Breeze ARGB cursor: the sink/XFixes path rendered its alpha as a solid
+  white box. Replaced with a custom 16x16 two-colour arrow (`tools/setcursor-custom.c`): black outline,
+  white fill, no alpha. `sink-cursor-theme` watcher reapplies it every 2 s; XFixesGetCursorImage on :7
+  returns the 16x16 arrow.
+- Image-based audit (10-bit block signature, XGetImage of the whole block row at :7):
+  - source 736 frames / 12 s (~61 fps), sink 699 changes (~58/s),
+  - no duplicate sink frames, 30 skipped source frames (max gap 2), so ~4 % of source frames never
+    reach :7,
+  - generator -> :7 appearance latency p50 **66 ms**, p95 83 ms, min 44, max 104 ms.
+- So frames are not "instant": ~4 frames of end-to-end latency plus ~4 % drops even before CRD's
+  encode/network. Needs frame-locked capture at 60 Hz and lower sink sampling overhead.
