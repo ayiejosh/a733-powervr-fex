@@ -415,3 +415,13 @@ Measured (10 s run, CRD hosts active):
 - FEX: `/opt/fex` is a custom build from 2026-09-21 (approximately FEX-2609 vintage), not a distro
   package, while upstream is already at FEX-2611 (Oct/Nov 2026) with JIT/perf fixes. It needs a
   rebuild/update and a CRD-host benchmark before drawing conclusions about latency.
+
+## FEX-2611 rebuilt and adopted (2026-11-29 08:02)
+
+- Current `/opt/fex` was a custom 2026-09-21 build (FEX-2609 era). FEX-2611 source cloned, configured with
+  clang, LTO off, FEXCONFIG off, and only `Bin/FEX`/`Bin/FEXServer` built; installed to `/opt/fex-test`
+  with the existing share/thunk data.
+- Benchmark (x86-64 `sha256sum` over 200 MB, same rootfs): old FEX 1.01-1.02 s, FEX-2611 **0.62 s**
+  (~**1.63x** faster JIT/emulation). CRD host `--version` works; both CRD services now launch
+  `/opt/fex-test/bin/FEX`, hosts report "Host ready", :7 sink painted 100 %, idle host CPU ~10-11 %.
+- Old `/opt/fex` remains as fallback; change the two scripts back to `/opt/fex/bin/FEXInterpreter` to revert.
