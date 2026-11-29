@@ -466,3 +466,14 @@ two reboots. Capture daemon, CRD hosts and cursor watcher are running normally; 
 (edge capture ~59 fps under motion previously, latency p50 53 ms) but the compositor now caps everything
 at 30 fps. Next step: full power cycle (cold reset of the PowerVR firmware/hardware); soft reboots do not
 reset it.
+
+## Cold reset fixed the 30 fps compositor regression (2026-11-29 08:57)
+
+A true power cycle (power off, unplug 30 s, power on) restored the compositor:
+glmark2-wayland fifo **59 fps / 17.1 ms**, Xwayland glxgears **57.3 fps**, CRD hosts ready on :7, sink
+100 %. The 30 fps state was a stuck PowerVR/display state that survived soft reboots, driver
+unbind/rebind and all config changes; only removing power cleared it.
+Post-reset signature audit: generator 736 frames/12 s (~61 fps), sink saw 475 unique frames (no
+duplicates), latency p50 **59.2 ms**, p95 74.1 ms. Missing source frames are a mix of the 61 fps
+generator running ahead of the 60 Hz display and edge-capture skipping frames while the 12 ms readback
+is in progress; frame-lock/prefetch of the pending buffer is the next tuning step.
