@@ -736,3 +736,10 @@ RmFB guard so cached fbs survive. Result: frame-locked 44.5 fps, uncapped 119.4 
 (previous 42-51 / 125). No measurable pacing gain -> KWin X11 compositor render/present cost (~20 ms),
 not AddFB, is the limiter. Cache kept in the patch (harmless); production restored (`:7` 100 %, both CRD
 hosts ready).
+
+## Pacing limit is scheduling, not pixels (2026-12-01 00:45)
+
+Resolution scaling with compositing on: 1024x768 = 47.3, 960x600 = 46.6, 1280x1024 = 55.4 fps.
+KWin XRender backend: 32.9 fps. fb-id cache: 44.5 fps. So the frame-locked ~45-56 fps is KWin X11's
+frame scheduling/present cadence (2-frame interval), not GPU throughput (uncapped 119-190). A stable 60
+requires KWin-side render-loop work. Production restored at 1280x1024, `:7` 100 %, CRD hosts ready.
