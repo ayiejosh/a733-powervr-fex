@@ -780,3 +780,18 @@ systems with slow composite/VM/software GL report the same 30-55 fps KWin X11 be
 the combination of ~11-21 ms zink/pvr compositing and KWin X11's single-frame pipeline/feedback.
 Possible fixes: patch the X11 render loop to pipeline two frames with correct presentation timestamps,
 reduce composite cost below ~8 ms, or bypass the compositor for fullscreen (direct scanout/dmabuf).
+
+## Why 60 is unstable: late presentation feedback (2026-12-01 04:00)
+
+Measured with instrumented KWin: the GLX swap-complete/presentation event arrives **p50 15.1 ms after
+the vblank timestamp** (p10 8.6, p90 30.6). KWin schedules the next composite from that timestamp, so by
+the time it starts, the next vblank is only ~1.7 ms away; with 11-21 ms render it always misses and
+presents on the following vblank -> 2-vblank cadence (33-37 ms), 30-45 fps.
+Other flaws found:
+- X11 `maxPendingFrameCount = 1` (DRM sets 2),
+- `currentRefreshRate()` selects the minimum output refresh, and can be overridden by
+  `KWIN_X11_REFRESH_RATE` (mHz),
+- forcing software vsync + 60000 mHz + 2 pending + render overrides still did not lock 60, because the
+  loop remains feedback-driven and the feedback is late.
+Fix requires a KWin X11 loop change: drive compositing from a local 60 Hz clock (predictive phase) and
+pipeline two frames, instead of scheduling after late presentation events. Env workarounds are exhausted.
