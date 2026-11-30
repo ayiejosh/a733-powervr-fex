@@ -629,3 +629,24 @@ Original Mesa source is restored and reinstalled (zink/pvr renderer back). The c
 at the post-restart 30 fps state; a cold power cycle is required to restore 60 fps.
 Next Mesa work needs KWin-side debug logging (or a zink import fallback that converts dmabufs to
 shared-memory images) rather than blanket modifier acceptance.
+
+## Root cause found: GBM modifier import returns ENOSYS (2026-11-30 23:10)
+
+Direct test of the import paths:
+- `gbm_bo_import(GBM_BO_IMPORT_FD)` -> success
+- `gbm_bo_import(GBM_BO_IMPORT_FD_MODIFIER)` -> NULL, errno 38 (ENOSYS)
+- kernel PRIME fd->handle works on both card0 and renderD128.
+
+This explains Xorg's `Present-flip: Import BO failed: No such file or directory` (Xorg never binds a
+KMS framebuffer, so the X11 session renders offscreen at 60 fps but does not scan out), KWin's invisible
+dmabuf clients, and the Xwayland modifier errors: compositors use the modifier import variant.
+
+Mesa patch attempted in `src/gbm/backends/dri/gbm_dri.c`: if modifier import fails and modifier is
+LINEAR, retry as plain FD import. Standalone test then succeeded
+(`gbm_bo_import(FD_MODIFIER, modifier=0) -> success`).
+However, validating it through KWin/Xorg wedged the X server in D state (required cold reboot) and KWin
+crashed on restart, so the patch was **reverted**; original Mesa source is restored and installed.
+
+Current state: Wayland session stable at ~29 fps compositor (needs cold cycle for 60), bridge and CRD
+fully operational (`:7` 100 %, both hosts ready). Next: re-test the GBM fallback under a controlled
+cold-reset plan, or patch only the compositor's dmabuf import path.
