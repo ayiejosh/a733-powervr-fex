@@ -704,3 +704,14 @@ Present import) - network source fetch is currently blocked, so this needs a loc
   `CAPTURE_ALWAYS=1` for Xorg's in-place rendering; capture 60 fps, `:7` painted **100 %**,
   both CRD hosts ready.
 - Mesa itself is back to pristine source; the fix is Xorg/modesetting + capture daemon.
+
+## X11 fps: frame-locked vs uncapped (2026-12-01 00:25)
+
+Measured on the patched Xorg/X11 session (GPU zink, kwin_x11 compositing on):
+- frame-locked (default vsync): 33-58 fps depending on run/window; typically ~45-58,
+- uncapped (`vblank_mode=0`): 300x300 = 190.7, 1200x1000 = 166.3, fullscreen = 118.4 fps,
+- `__GL_SYNC_TO_VBLANK=0` is ignored,
+- compositing off: vsync 32.8, uncapped 53.0 (worse),
+- Wayland KWin remained ~30 fps with KWIN_DRM_USE_MODIFIERS=0 and KWIN_DRM_PREFER_COLOR_DEPTH=8.
+So the GPU can exceed 60 (up to ~190 small-window), but the X11 Present/compositor swap path misses vsync
+deadlines and the frame-locked rate is unstable. The bridge stays vblank-locked at 60.
