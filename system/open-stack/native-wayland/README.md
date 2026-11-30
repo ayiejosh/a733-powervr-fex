@@ -743,3 +743,9 @@ Resolution scaling with compositing on: 1024x768 = 47.3, 960x600 = 46.6, 1280x10
 KWin XRender backend: 32.9 fps. fb-id cache: 44.5 fps. So the frame-locked ~45-56 fps is KWin X11's
 frame scheduling/present cadence (2-frame interval), not GPU throughput (uncapped 119-190). A stable 60
 requires KWin-side render-loop work. Production restored at 1280x1024, `:7` 100 %, CRD hosts ready.
+
+## KWin X11 vsync cannot be disabled via Mesa env (2026-12-01 00:48)
+
+Adding `vblank_mode=0` to the KWin X11 unit did not change the composited client rate (45.5 fps locked,
+154 uncapped); KWin sets its own swap interval. A stable 60 needs KWin render-loop/present changes, not
+Mesa/Xorg env. Env removed; production restored.
