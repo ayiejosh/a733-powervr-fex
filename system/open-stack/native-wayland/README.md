@@ -527,3 +527,14 @@ Rules learned:
 3. Prefer `freeze` (s2idle) over `mem` (deep) for diagnostics; deep S3 needs a working PMIC/RTC wake path.
 4. Do not chain wake-alarm setup with `;`; use `&&` and abort if any step fails.
 5. The 30 fps compositor state is not reliably cleared by suspend; only a full power cycle restored it.
+
+## Refinement attempts without compositor restart (2026-11-30 20:33)
+
+- 24 bpp readback: XShmCreateImage for depth 24 returns a 32 bpp image; overriding it to 24 bpp makes
+  XShmPutImage fail with BadValue (request 130). Without SHM, a 24 bpp XPutImage costs ~5 ms, cancelling
+  the ~3 ms read saving. **Not adopted.**
+- FEX-2611 LTO build (`/opt/fex-test-lto`): 120 MB x86 sha256sum 0.40 s vs 0.39-0.43 s for the current
+  build - no measurable gain. **Not adopted**; current `/opt/fex-test` remains.
+- Current state: 60 fps compositor, CRD hosts ready on :7, capture sequence+idle-skip, cursor watcher
+  active. The remaining 36 ms compositor term needs a KWin-side change/native-app path, not a config knob
+  (all policy/restart experiments either degrade to 30 fps or require a power cycle to recover).
