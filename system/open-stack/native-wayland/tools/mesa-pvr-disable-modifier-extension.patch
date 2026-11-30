@@ -1,0 +1,11 @@
+--- /tmp/pvr_physical_device.c.bak	2026-11-30 22:29:22.768770750 +0800
++++ /home/radxa/mesa/mesa-main/src/imagination/vulkan/pvr_physical_device.c	2026-11-30 22:29:22.776770791 +0800
+@@ -211,7 +211,7 @@
+       .EXT_display_control = PVR_USE_WSI_PLATFORM_DISPLAY,
+       .EXT_global_priority = true,
+       .EXT_global_priority_query = true,
+-      .EXT_image_drm_format_modifier = true,
++      .EXT_image_drm_format_modifier = false,
+       .EXT_extended_dynamic_state = true,
+       .EXT_extended_dynamic_state2 = true,
+       .EXT_extended_dynamic_state3 = true,
