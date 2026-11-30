@@ -573,3 +573,19 @@ Notes: KMS->sink includes the audit's own XGetImage; the daemon itself measures 
 test harness. X11 windowed runs measured p50 ~58 ms total, X11 fullscreen ~72-93 ms; native fullscreen
 ~64 ms. Difference between native and Xwayland is small (~5-7 ms p50), so the KWin/GPU present term
 dominates.
+
+## Streamlining experiments: hardware-direct capture paths (2026-11-30 21:45)
+
+- **DRM writeback connector**: `card0-Writeback-1` exists (connector_id 144, type 18), but it exposes
+  only DPMS/link-status/non-desktop/TILE properties - no WRITEBACK_PIXEL_FORMATS / WRITEBACK_FB_ID /
+  WRITEBACK_OUT_FENCE_PTR - and the CRTCs have no writeback properties. The driver exposes a stub, not
+  working writeback; using it needs sunxi-drm kernel work.
+- **Hardware encoder**: no `/dev/video*`, no venc/cedrus/hantro/vpu driver -> no dmabuf->VPU encode path.
+- **Direct CPU read of the scanout buffer** (PRIME dma-buf mmap): 171 ms scalar / ~31 MB/s (write-combined),
+  far worse than the 11.3 ms EGL readback; DMA_BUF_SYNC does not make WC reads fast.
+- **Downscale test** (960x768 output from a 1280x1024 scanout): read time is still **11.3 ms**, confirming
+  the capture cost is GPU round-trip latency-bound, not bandwidth-bound. 16-bit/downscale would not reduce
+  bridge latency.
+- Conclusion: the only "GPU-direct" path available to userspace is EGL import + glReadPixels (current,
+  ~11.3 ms); hardware writeback/VPU encode would need kernel driver work. The compositor term (35-41 ms)
+  is only reducible via direct scanout/tearing with a dmabuf client.
