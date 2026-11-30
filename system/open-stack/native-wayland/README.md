@@ -728,3 +728,11 @@ Conclusion: the X11 Present/compositor path costs ~20 ms/frame at 1280x1024 with
 rate wanders 42-58 while the GPU/uncapped path reaches 125-190. The bridge remains vblank-locked 60 and
 `:7` stays 100 %. Next: cache framebuffer ids per BO (avoid AddFB per flip) and/or reduce compositor
 render cost; both need deeper Xorg/KWin changes.
+
+## fb-id cache experiment (2026-12-01 00:38)
+
+Added a per-BO fb id cache in the Xorg patch (skip AddFB when the same BO is flipped again) plus an
+RmFB guard so cached fbs survive. Result: frame-locked 44.5 fps, uncapped 119.4 fps at 1200x1000
+(previous 42-51 / 125). No measurable pacing gain -> KWin X11 compositor render/present cost (~20 ms),
+not AddFB, is the limiter. Cache kept in the patch (harmless); production restored (`:7` 100 %, both CRD
+hosts ready).
