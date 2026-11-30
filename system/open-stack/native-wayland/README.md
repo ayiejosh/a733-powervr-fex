@@ -676,3 +676,17 @@ The remaining failure is in glamor's Present buffer being non-exportable (dumb-b
 Current stable: Wayland 29 fps (cold cycle for 60), bridge/CRD verified.
 Next: obtain xserver source and patch glamor to allocate exportable GBM BOs (or patch modesetting
 Present import) - network source fetch is currently blocked, so this needs a local source package.
+
+## Xorg PRIME AddFB fix works; X11 desktop still incomplete (2026-12-01 00:05)
+
+- Root cause of Xorg's `Import BO failed` was `drmModeAddFB*` being called with a GEM handle from
+  the GPU DRM device (card1/powervr) on the display device (card0/sunxi-drm) -> ENOENT.
+- Patch `tools/xorg-prime-addfb.patch`: `drmmode_bo_import()` imports `gbm_bo_get_fd()` into
+  `drmmode->fd` with `drmPrimeFDToHandle()` (cached fd->handle), then uses that handle for AddFB.
+- Built xorg-server 21.1.16, installed patched `modesetting_drv.so`. Result: Xorg binds a KMS fb
+  (fb != 0), Present flips work, and the bridge (format-aware capture) shows X11 content on :7.
+- X11 compositor measured ~46-51 fps (improved from 30 with cached import); X11 plasmashell failed to
+  start in this session, leaving a black root, so the session was reverted to Wayland.
+- Capture daemon now uses `fb.pixel_format` for EGL import (supports both AB30 and XR24) and
+  `CAPTURE_ALWAYS=1` for Xorg's in-place rendering (same fb id).
+- Current production: Wayland session, bridge/CRD verified (`:7` 100 %, both hosts ready).
