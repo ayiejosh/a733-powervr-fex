@@ -715,3 +715,16 @@ Measured on the patched Xorg/X11 session (GPU zink, kwin_x11 compositing on):
 - Wayland KWin remained ~30 fps with KWIN_DRM_USE_MODIFIERS=0 and KWIN_DRM_PREFER_COLOR_DEPTH=8.
 So the GPU can exceed 60 (up to ~190 small-window), but the X11 Present/compositor swap path misses vsync
 deadlines and the frame-locked rate is unstable. The bridge stays vblank-locked at 60.
+
+## X11 pacing experiments (2026-12-01 00:33)
+
+Tried to stabilize frame-locked 60:
+- AllowTearing=true: 47 fps locked / 48 fullscreen (no change),
+- KWIN_COMPOSE=O2 (desktop GL): 51 fps in one run, 42 in another (uncapped 125),
+- KWIN_COMPOSE=O2ES (GLES): 30.7 fps (worse),
+- compositing off: 32.8 locked / 53 uncapped (worse),
+- Wayland KWin unaffected (30 fps).
+Conclusion: the X11 Present/compositor path costs ~20 ms/frame at 1280x1024 with zink, so frame-locked
+rate wanders 42-58 while the GPU/uncapped path reaches 125-190. The bridge remains vblank-locked 60 and
+`:7` stays 100 %. Next: cache framebuffer ids per BO (avoid AddFB per flip) and/or reduce compositor
+render cost; both need deeper Xorg/KWin changes.
