@@ -665,3 +665,14 @@ cold-reset plan, or patch only the compositor's dmabuf import path.
   Wayland start is a race (observed 29-58 fps across restarts).
 Next Mesa/Xorg work: make glamor allocate exportable GBM BOs (or patch Xorg Present import) instead of
 only relaxing modifier import.
+
+## Xorg Present investigation: glamor BO export (2026-11-30 23:30)
+
+Instrumented the GBM modifier-import path and pointed Xorg at the patched Mesa. After a session restart
+the CRTC framebuffer was non-zero and `:7` captured 100 %, but the active session was KWin Wayland, not
+Xorg; a real X11 start still reports `Present-flip: Import BO failed: No such file or directory`.
+The remaining failure is in glamor's Present buffer being non-exportable (dumb-buffer path), not the
+`gbm_bo_import` modifier call. Instrumentation was removed, Mesa restored, display-manager env restored.
+Current stable: Wayland 29 fps (cold cycle for 60), bridge/CRD verified.
+Next: obtain xserver source and patch glamor to allocate exportable GBM BOs (or patch modesetting
+Present import) - network source fetch is currently blocked, so this needs a local source package.
