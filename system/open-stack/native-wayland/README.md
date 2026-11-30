@@ -690,3 +690,17 @@ Present import) - network source fetch is currently blocked, so this needs a loc
 - Capture daemon now uses `fb.pixel_format` for EGL import (supports both AB30 and XR24) and
   `CAPTURE_ALWAYS=1` for Xorg's in-place rendering (same fb id).
 - Current production: Wayland session, bridge/CRD verified (`:7` 100 %, both hosts ready).
+
+## X11 production working at ~56-58 fps with PRIME AddFB fix (2026-12-01 00:10)
+
+- Final patch (`tools/xorg-prime-addfb.patch`): cache the dma-buf fd -> KMS GEM handle mapping
+  (`gbm_bo_get_fd()` -> `drmPrimeFDToHandle(drmmode->fd)`) and use that handle for
+  `drmModeAddFB*`; this fixes AddFB ENOENT when GPU (card1/powervr) and display (card0/sunxi-drm)
+  are separate DRM devices.
+- Installed patched `modesetting_drv.so`; Xorg binds a KMS fb, Present flips and page flips work.
+- X11 session (SDDM plasmax11, kwin_x11 zink over open pvr, blur/contrast disabled):
+  `glxgears 1200x1000 = 56-58 fps` with GPU env; compositing active.
+- Bridge: `drm-capture` now uses `fb.pixel_format` for EGL import (AB30 and XR24) and
+  `CAPTURE_ALWAYS=1` for Xorg's in-place rendering; capture 60 fps, `:7` painted **100 %**,
+  both CRD hosts ready.
+- Mesa itself is back to pristine source; the fix is Xorg/modesetting + capture daemon.
