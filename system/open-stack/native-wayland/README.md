@@ -616,3 +616,16 @@ functional path; local floor stays ~52-72 ms app->sink, bridge ~11 ms.
   KWin restart re-triggers the known 30 fps power state, so the validation plan is:
   1) restart display-manager, 2) verify dmabuf fullscreen client is displayed and Xwayland modifier
   errors are gone, 3) cold power cycle to restore 60 fps compositor and re-run the latency audit.
+
+## Mesa modifier fixes attempted and rejected (2026-11-30 22:50)
+
+Two pvr Vulkan changes were built into /opt/mesa-native and tested:
+1. Set `.EXT_image_drm_format_modifier = false`: zink then fell back to **llvmpipe** (4 fps
+   compositor, software renderer). Reverted.
+2. Accept every explicit modifier as LINEAR in `pvr_image.c` (drop non-LINEAR/alignment rejection):
+   imported dmabuf with an INVALID modifier still failed (`egl_err=0x3009`) and KWin still did not
+   display the dmabuf surface. Reverted.
+Original Mesa source is restored and reinstalled (zink/pvr renderer back). The compositor is currently
+at the post-restart 30 fps state; a cold power cycle is required to restore 60 fps.
+Next Mesa work needs KWin-side debug logging (or a zink import fallback that converts dmabufs to
+shared-memory images) rather than blanket modifier acceptance.
