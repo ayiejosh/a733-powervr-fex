@@ -83,7 +83,7 @@ static struct ent* get_ent(uint32_t fbid){
     int fd=-1;if(drmPrimeHandleToFD(drmfd,fb.handles[0],DRM_CLOEXEC|O_RDWR,&fd)!=0)return NULL;
     PFNEGLCREATEIMAGEKHRPROC ci=(void*)eglGetProcAddress("eglCreateImageKHR");
     EGLint at[]={EGL_WIDTH,(EGLint)fb.width,EGL_HEIGHT,(EGLint)fb.height,
-        EGL_LINUX_DRM_FOURCC_EXT,(EGLint)DRM_FORMAT_ABGR2101010,
+        EGL_LINUX_DRM_FOURCC_EXT,(EGLint)fb.pixel_format,
         EGL_DMA_BUF_PLANE0_FD_EXT,fd,EGL_DMA_BUF_PLANE0_OFFSET_EXT,(EGLint)fb.offsets[0],
         EGL_DMA_BUF_PLANE0_PITCH_EXT,(EGLint)fb.pitches[0],EGL_NONE};
     EGLImageKHR img=ci(egld,EGL_NO_CONTEXT,EGL_LINUX_DMA_BUF_EXT,NULL,at);
@@ -130,6 +130,7 @@ int main(int argc,char**argv){
     int edge = getenv("CAPTURE_EDGE") ? atoi(getenv("CAPTURE_EDGE")) : 0;
     int seqmode = getenv("CAPTURE_SEQ") ? atoi(getenv("CAPTURE_SEQ")) : 1;
     uint64_t last_seq = 0; int have_seq = 0; uint32_t last_cap_fb = 0;
+    int always = getenv("CAPTURE_ALWAYS") ? atoi(getenv("CAPTURE_ALWAYS")) : 0;
     uint32_t seen_fb = 0;
     const long PERIOD_NS = 16647578L; /* 60.07 Hz */
     struct timespec next_tick; next_tick.tv_sec = 0; next_tick.tv_nsec = 0;
@@ -156,7 +157,7 @@ int main(int argc,char**argv){
                 drmModeCrtc *qc = drmModeGetCrtc(drmfd, crtc);
                 uint32_t qf = qc ? qc->buffer_id : 0;
                 if(qc) drmModeFreeCrtc(qc);
-                if(qf && qf == last_cap_fb) continue;
+                if(!always && qf && qf == last_cap_fb) continue;
                 last_cap_fb = qf;
             }
         }
