@@ -749,3 +749,20 @@ requires KWin-side render-loop work. Production restored at 1280x1024, `:7` 100 
 Adding `vblank_mode=0` to the KWin X11 unit did not change the composited client rate (45.5 fps locked,
 154 uncapped); KWin sets its own swap interval. A stable 60 needs KWin render-loop/present changes, not
 Mesa/Xorg env. Env removed; production restored.
+
+## Deep KWin X11 render-loop trace (2026-12-01 03:35)
+
+Instrumented the source-built KWin 6.3.6 X11 GLX backend (swap timing, render timing, render-loop
+scheduling) and ran sustained load:
+
+- `glXSwapBuffers()` itself returns in **0.9 ms p50** (max 11.8) - swap is *not* blocking on vblank.
+- Compositing render time: **p50 11.3 ms, p90 21 ms, mean 16.1 ms**.
+- Time between KWin presents: **p50 33-37 ms** (~2 vblanks), sustained fps 33-48.
+- Render-loop decisions showed `expectedCompositingTime=1 ms`, `renderJournal=0`, `pageflipsInAdvance=1`
+  -> scheduler targets every vblank, yet presents land every other vblank.
+- Forcing `KWIN_RENDER_TIME_OVERRIDE_MS` 12/16/20/24, `KWIN_X11_FORCE_SOFTWARE_VSYNC=1`, CPU render-time
+  query, or `KWIN_X11_NO_SYNC_TO_VBLANK=1` did **not** restore 60 fps.
+Conclusion: KWin X11's presentation/vblank feedback is one frame late on this stack, so even a correct
+schedule lands on the following vblank. This is inside KWin's X11 presentation path, not Mesa/Xorg;
+fixing it needs a render-loop/present patch (or switching the desktop to the Wayland path, which has its
+own present issue at 30 fps). System KWin and production bridge restored; `:7` 100 %.
