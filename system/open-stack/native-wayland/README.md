@@ -766,3 +766,17 @@ Conclusion: KWin X11's presentation/vblank feedback is one frame late on this st
 schedule lands on the following vblank. This is inside KWin's X11 presentation path, not Mesa/Xorg;
 fixing it needs a render-loop/present patch (or switching the desktop to the Wayland path, which has its
 own present issue at 30 fps). System KWin and production bridge restored; `:7` 100 %.
+
+## Why 60 is not stable: X11 has one frame in flight (2026-12-01 03:45)
+
+Source inspection: `RenderLoopPrivate.maxPendingFrameCount = 1` by default; only the DRM/Wayland output
+calls `setMaxPendingFrameCount(2)`. The X11 backend never does.
+Measured with instrumentation: compositor render 11-21 ms, swap call 0.9 ms, present interval 33-37 ms.
+Scheduler logs show it targets every vblank (`adv=1`) but presents every second one; feedback/phase is
+one vblank late. Raising pending to 2 and forcing estimates (12/16/20 ms) changed `adv` but not the
+33 ms present cadence -> X11 pipeline still lands one frame late.
+Comparison: boards with native GPU compositing (<8 ms) fit inside one 16.7 ms frame and are stable;
+systems with slow composite/VM/software GL report the same 30-55 fps KWin X11 behavior. The flaw here is
+the combination of ~11-21 ms zink/pvr compositing and KWin X11's single-frame pipeline/feedback.
+Possible fixes: patch the X11 render loop to pipeline two frames with correct presentation timestamps,
+reduce composite cost below ~8 ms, or bypass the compositor for fullscreen (direct scanout/dmabuf).
