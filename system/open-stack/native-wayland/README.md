@@ -650,3 +650,18 @@ crashed on restart, so the patch was **reverted**; original Mesa source is resto
 Current state: Wayland session stable at ~29 fps compositor (needs cold cycle for 60), bridge and CRD
 fully operational (`:7` 100 %, both hosts ready). Next: re-test the GBM fallback under a controlled
 cold-reset plan, or patch only the compositor's dmabuf import path.
+
+## GBM fallback patch retest and Xorg result (2026-11-30 23:25)
+
+- Re-applied the gbm_dri linear-fallback patch; standalone
+  `gbm_bo_import(GBM_BO_IMPORT_FD_MODIFIER, modifier=0)` succeeded.
+- Pointed Xorg at the patched /opt/mesa-native and restarted the X11 session: Xorg still logs
+  `Present-flip: Import BO failed: No such file or directory` and the CRTC framebuffer stays 0.
+  The remaining failure is not the modifier import call but **glamor's Present BO not being
+  exportable** (dumb-buffer path / ENOENT on dma-buf export).
+- Patch reverted again; original Mesa restored; display-manager env restored to /opt/mesa-open;
+  Wayland session and production bridge restored (`:7` 100 %, both CRD hosts ready).
+- Current compositor is 29 fps (the per-restart state). A cold cycle is needed for 60; KWin's
+  Wayland start is a race (observed 29-58 fps across restarts).
+Next Mesa/Xorg work: make glamor allocate exportable GBM BOs (or patch Xorg Present import) instead of
+only relaxing modifier import.
