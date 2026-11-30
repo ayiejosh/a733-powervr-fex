@@ -538,3 +538,17 @@ Rules learned:
 - Current state: 60 fps compositor, CRD hosts ready on :7, capture sequence+idle-skip, cursor watcher
   active. The remaining 36 ms compositor term needs a KWin-side change/native-app path, not a config knob
   (all policy/restart experiments either degrade to 30 fps or require a power cycle to recover).
+
+## Native Wayland vs Xwayland latency test (2026-11-30 20:45)
+
+Built a minimal native Wayland signature client (wl_shm + xdg-shell, fullscreen 1280x1024, 10-bit block
+counter, frame-callback paced) and audited it through the bridge with the same block decoder.
+
+- native client: ~650 frames / 12 s, p50 latency **52.1 ms**, p95 105.9 ms (coverage of the blocked
+  signature was poor because the audit and client contend and KWin may skip/merge commits).
+- X11/xwayland windowed generator: p50 58-66 ms, p95 75-83 ms (previous runs).
+- X11 fullscreen generator: p50 93 ms, p95 113 ms.
+
+So native apps save only ~6-14 ms at p50 in this setup; the dominant ~30-40 ms is KWin/GPU present, not
+Xwayland. Xwayland is required only for X11 applications; the bridge itself does not use it (it captures
+KMS scanout and feeds a separate Xvfb :7).
