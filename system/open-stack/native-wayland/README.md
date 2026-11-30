@@ -552,3 +552,24 @@ counter, frame-callback paced) and audited it through the bridge with the same b
 So native apps save only ~6-14 ms at p50 in this setup; the dominant ~30-40 ms is KWin/GPU present, not
 Xwayland. Xwayland is required only for X11 applications; the bridge itself does not use it (it captures
 KMS scanout and feeds a separate Xvfb :7).
+
+## End-to-end flow and per-stage stats (2026-11-30 21:00)
+
+Bridge path (app-independent): app -> KWin -> KMS scanout -> drm-capture (GPU readback -> XShm) -> Xvfb :7
+-> CRD host (FEX) -> CRD client. Xwayland appears only at the app step for X11 programs; the bridge
+never uses it.
+
+Fullscreen 1280x1024 signature, same audit for both:
+
+| stage | native Wayland p50/p95 | X11 via Xwayland p50/p95 |
+|---|---|---|
+| app commit -> KMS scanout (KWin compositor) | 35.6 / 54.6 ms | 41.3 / 51.6 ms |
+| KMS -> :7 Xvfb (capture trigger + readback + XShm + audit sampling) | 28.1 / 62.7 ms | 30.0 / 58.2 ms |
+| **app -> :7 total (local, before CRD encode)** | **63.9 / 112.8 ms** | **71.5 / 99.8 ms** |
+| CRD host capture/encode + network + client display | not locally measurable | same |
+
+Notes: KMS->sink includes the audit's own XGetImage; the daemon itself measures ~11.3 ms glReadPixels +
+0.05 ms XShmPutImage + <=0.3 ms sequence poll. App frame pacing was ~54 fps native / ~58 fps X11 for this
+test harness. X11 windowed runs measured p50 ~58 ms total, X11 fullscreen ~72-93 ms; native fullscreen
+~64 ms. Difference between native and Xwayland is small (~5-7 ms p50), so the KWin/GPU present term
+dominates.
