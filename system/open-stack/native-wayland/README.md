@@ -509,3 +509,21 @@ reverted. Warm reboot and driver rebind do not clear it; only a full power cycle
 Conclusion: the PowerVR/KWin present state degrades on every KWin session restart after the first start
 following a cold boot, and is only reset by removing power. Avoid unnecessary display-manager restarts;
 schedule a cold power cycle before any further compositor work.
+
+## Post-mortem: suspend-to-RAM wedged the board (2026-11-30)
+
+What happened: `echo mem > /sys/power/state` was run to reset the display/GPU state, preceded by writing
+an RTC wake alarm. The board went to sleep and never woke; it needed a physical power cycle.
+
+Root cause: this board has **no usable RTC wake source** in the current tree:
+- previous boot log: `rtc-hym8563 14-0051: could not init device, -22` / `probe failed with error -22`,
+- `/sys/class/rtc/` is empty, so `/sys/class/rtc/rtc0/wakealarm` does not exist,
+- the wakealarm write failed silently (commands chained with `;`), and `mem` then suspended with
+  `mem_sleep=deep` and no wake IRQ -> permanent sleep until power was removed.
+
+Rules learned:
+1. Never suspend a remote board without an out-of-band power control and a **verified** wake source.
+2. Check `/sys/class/rtc/rtc*/wakealarm` exists and accepts a timestamp before any sleep.
+3. Prefer `freeze` (s2idle) over `mem` (deep) for diagnostics; deep S3 needs a working PMIC/RTC wake path.
+4. Do not chain wake-alarm setup with `;`; use `&&` and abort if any step fails.
+5. The 30 fps compositor state is not reliably cleared by suspend; only a full power cycle restored it.
