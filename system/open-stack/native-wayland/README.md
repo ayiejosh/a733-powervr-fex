@@ -795,3 +795,14 @@ Other flaws found:
   loop remains feedback-driven and the feedback is late.
 Fix requires a KWin X11 loop change: drive compositing from a local 60 Hz clock (predictive phase) and
 pipeline two frames, instead of scheduling after late presentation events. Env workarounds are exhausted.
+
+## Fixed-timer experiment: presentation events themselves are ~35 Hz (2026-12-01 04:05)
+
+Added a self-driving 60 Hz QTimer in the X11 GLX backend that calls RenderLoop::scheduleRepaint, plus a
+RenderLoop fixed-timer branch (ignore feedback timestamps) and 2/4 pending frames. Result: still ~33 fps
+with swap/vblank counts of **1526 events over 43.7 s = 34.9 Hz**. So the X11 presentation/vblank
+feedback stream is itself only ~35 Hz on this stack, and KWin's pipeline stays gated on it; a fixed timer
+alone cannot exceed it without bypassing the pending/vblank gating entirely.
+Production restored (system KWin, `:7` 100 %, CRD ready). Remaining fix: bypass feedback gating in KWin's
+X11 loop (paint on timer, treat presentation as advisory) or move to a compositor/backend whose present
+path sustains 60 on this driver.
