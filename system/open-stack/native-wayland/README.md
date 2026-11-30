@@ -603,3 +603,16 @@ zwp_linux_dmabuf_v1 (XR24, modifier 0, stride 5120), plus a GBM-surface variant.
 Conclusion: direct scanout is not reachable in userspace on this stack until pvr Vulkan/DRM dmabuf
 modifier support is fixed (kernel/Mesa work). The current bridge (KMS primary readback) remains the
 functional path; local floor stays ~52-72 ms app->sink, bridge ~11 ms.
+
+## Mesa/kernel work started: disable pvr modifier extension (2026-11-30 22:35)
+
+- `src/imagination/vulkan/pvr_physical_device.c` unconditionally advertises
+  `VK_EXT_image_drm_format_modifier` even though KWin/Xwayland imports with modifiers fail
+  (`VK_ERROR_INVALID_DRM_FORMAT_MODIFIER_*`). Patched it to **false**, rebuilt and installed
+  `/opt/mesa-native` (patch saved in `tools/mesa-pvr-disable-modifier-extension.patch`).
+- Standalone EGL import of an ARGB8888 linear dmabuf **with explicit modifier** now succeeds
+  (`import_with_modifier_result` non-null, EGL_SUCCESS).
+- The running KWin/Xwayland still use the old Mesa; the change takes effect after a compositor restart.
+  KWin restart re-triggers the known 30 fps power state, so the validation plan is:
+  1) restart display-manager, 2) verify dmabuf fullscreen client is displayed and Xwayland modifier
+  errors are gone, 3) cold power cycle to restore 60 fps compositor and re-run the latency audit.
