@@ -589,3 +589,17 @@ dominates.
 - Conclusion: the only "GPU-direct" path available to userspace is EGL import + glReadPixels (current,
   ~11.3 ms); hardware writeback/VPU encode would need kernel driver work. The compositor term (35-41 ms)
   is only reducible via direct scanout/tearing with a dmabuf client.
+
+## Direct-scanout experiment (dmabuf EGL client) - blocked by pvr dmabuf import (2026-11-30 22:15)
+
+Built a fullscreen EGL client that renders a signature into GBM bo buffers and exports them through
+zwp_linux_dmabuf_v1 (XR24, modifier 0, stride 5120), plus a GBM-surface variant. Results:
+- EGL rendering into the bo works (mmap shows ffffffff-style red/white content),
+- KWin accepts and releases the wl_buffers but **does not display them**: the KMS primary fb keeps the
+  wallpaper and no overlay plane becomes active (drmModeGetPlane dump: only primary plane 100 with fb).
+- wl_shm native clients are displayed normally, so this is specifically the dmabuf import path.
+- The same pvr modifier/import limitation that blocks KWin ScreenCast dmabuf and Xwayland's modifier
+  images also blocks KWin direct scanout of app dmabufs.
+Conclusion: direct scanout is not reachable in userspace on this stack until pvr Vulkan/DRM dmabuf
+modifier support is fixed (kernel/Mesa work). The current bridge (KMS primary readback) remains the
+functional path; local floor stays ~52-72 ms app->sink, bridge ~11 ms.
