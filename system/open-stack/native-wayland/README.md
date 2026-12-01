@@ -1150,3 +1150,10 @@ Fix: `crd-audio-pipe.service` captures the HDMI sink monitor with `pw-cat --reco
 --rate 48000 --channels 2 --format s16 --raw` into `<rootfs>/home/crd/audio_fifo`, and both host units
 get `CHROME_REMOTE_DESKTOP_AUDIO_PIPE=/home/crd/audio_fifo`. Watchdog v4 no longer restarts
 display-manager (that was kicking live sessions); it only switches to the bridge fallback and recovers.
+
+## Remote profile + audio pipe flag (2026-12-02 03:12)
+
+- Host launch now passes `--audio-pipe-name=/home/crd/audio_fifo` in addition to the env var.
+- `crd-display-mode.sh low|native` switches the X11 mode between 1024x768 and 1280x1024 for remote
+  sessions (lower resolution gives the VP9/VP8 encoder far more headroom: realtime VP8 ~47 fps at
+  1024x768 vs ~31 at 1280x1024). Verified both modes switch cleanly.

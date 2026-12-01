@@ -13,4 +13,4 @@ CFG=$(ls "$PROFILE"/.config/chrome-remote-desktop/host#*.json 2>/dev/null | head
 cat "$CFG" | env DISPLAY=:0 XAUTHORITY="$XAUTHORITY" HOME="$PROFILE" USER=crd \
   XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" FEX_ROOTFS="$ROOTFS" GLIBC_TUNABLES=glibc.pthread.rseq=0 \
 /opt/fex-test/bin/FEX "$ROOTFS/opt/google/chrome-remote-desktop/chrome-remote-desktop-host" \
-  --host-config=- --enable-logging --v=0
+  --host-config=- --audio-pipe-name=/home/crd/audio_fifo --enable-logging --v=0
