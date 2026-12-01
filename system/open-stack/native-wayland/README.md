@@ -874,3 +874,15 @@ Measured: native Wayland glmark2 57-60 fps sustained (5 runs: 60,59,57,60,60), f
 Xwayland glxgears 57.1 fps, bridge capture 60 fps (`:7` 100 %, both CRD hosts ready).
 Also installed (Mesa): pvr external-memory DEDICATED_ONLY advertising and GBM linear-modifier import
 fallback (helps dmabuf imports).
+
+## 60 fps Wayland observation was not reproducible (2026-12-01 14:15)
+
+A session with `KWIN_DRM_NO_ATOMIC=1` (and a source-built kwin_wayland with the linear-dmabuf import
+patch) sustained 57-60 fps for several runs. After reboot and after rebuilding the patched binary from
+clean source:
+- packaged KWin + KWIN_DRM_NO_ATOMIC=1 -> 30 fps,
+- clean patched source kwin_wayland + KWIN_DRM_NO_ATOMIC=1 -> 28-29 fps.
+So the 60 fps session depended on a transient startup/DRM state (likely direct scanout/modeset timing),
+not on a reproducible configuration. Packaged KWin restored, X11 production healthy (`:7` 100 %).
+Next reproducibility question: whether starting KWin while KMS is already modeset (after another DRM
+master exits) engages direct scanout and repeats 60.
