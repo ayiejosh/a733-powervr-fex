@@ -5,7 +5,9 @@ Wants=display-manager.service
 
 [Service]
 Type=simple
-ExecStartPre=/usr/local/sbin/x0-cookie-sync.sh
+User=radxa
+Group=radxa
+ExecStartPre=+/usr/local/sbin/x0-cookie-sync.sh
 ExecStart=/bin/bash /home/radxa/wayland-x11-bridge/scripts/crd-fex-direct-x0.sh
 Restart=always
 RestartSec=5

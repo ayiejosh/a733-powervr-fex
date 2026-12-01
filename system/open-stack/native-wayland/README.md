@@ -960,3 +960,10 @@ one FEX host, CRD "Host ready to receive connections".
 Wayland direct-scanout improvements are preserved as source patches in
 `tools/kwin-direct-scanout.patch` and `tools/mesa-pvr-scanout.patch` (projects/tools, not active while
 the session is X11 because CRD needs an X display).
+
+## Tuned direct CRD: stable ~59 fps, no extra screen (2026-12-01 17:00)
+
+- CRD FEX host pinned to the two Cortex-A76 cores (`taskset -c 6-7`) instead of A55 4-5.
+- Service hardened: runs as `radxa` (`User=radxa`), cookie sync runs privileged (`ExecStartPre=+`).
+Measured with direct :0 capture active: glxgears 1200x1000 **59.1, 59.3, 59.3, 58.8**, fullscreen 59.7 fps;
+FEX host CPU ~21.5 %. No Xvfb, no drm-capture, one FEX host, CRD "Host ready".
