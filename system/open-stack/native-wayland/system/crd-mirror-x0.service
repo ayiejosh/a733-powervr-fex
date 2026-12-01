@@ -7,6 +7,7 @@ Wants=display-manager.service
 
 [Service]
 Type=simple
+NoNewPrivileges=yes
 Environment=FEX_MULTIBLOCK=1
 Environment=LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu
 Environment=PIPEWIRE_RUNTIME_DIR=/run/user/1000
