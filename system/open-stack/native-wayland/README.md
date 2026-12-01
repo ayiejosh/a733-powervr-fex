@@ -839,3 +839,14 @@ Production recovered after tests: X11 desktop, `:7` 100 %, both CRD hosts ready,
 - KWin's `EglDisplay::importDmaBufAsImage` adds modifier attributes whenever modifier != INVALID; a patch to
   skip them for linear (modifier 0) is prepared conceptually but needs a full kwin_wayland build to test.
 Production returned to X11 (`:7` 100 %, CRD hosts ready).
+
+## KWin Wayland linear-dmabuf patch test (2026-12-01 11:15)
+
+Patched KWin `EglDisplay::importDmaBufAsImage` to omit modifier attributes for linear (modifier 0) dmabufs,
+built `kwin_wayland`, installed it over the system binary and tested:
+- one initial run showed 58 fps, but sustained runs were **29-36 fps**,
+- fullscreen glmark2 36 fps (no direct-scanout bypass),
+- dmabuf fullscreen client still not displayed (x7 center = wallpaper).
+So the linear-modifier import change alone does not enable direct scanout or sustain 60; the remaining
+issue is in KWin's Wayland direct-scanout/plane selection path (or the client buffer path). System
+`kwin_wayland` restored; production back on X11 (`:7` 100 %, CRD hosts ready).
