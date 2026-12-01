@@ -1074,3 +1074,10 @@ host services; both still reach "Host ready", idle 0 %, desktop 59.1-59.5 fps.
 it reinstalls `/home/radxa/.Xauthority` and restarts both host services. Verified by restarting
 display-manager: cookie updated, both hosts restarted and reached "Host ready" (2/2) within the timer
 window, so a compositor restart no longer leaves the remote session blank.
+
+## CRD audio capture verified (2026-12-01 23:38)
+
+x86 `pw-cat` from the FEX rootfs recorded the HDMI sink monitor while a 1 kHz tone played:
+1,036,288 bytes captured, peak 2896, 268,884 non-silent samples. This is the same PipeWire capture API
+CRD's audio capturer uses, so audio pass-through now has a verified working path (library load + socket +
+monitor capture).
