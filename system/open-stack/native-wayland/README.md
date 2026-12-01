@@ -861,3 +861,16 @@ So the pvr Vulkan driver does not expose any KMS-scanout-compatible Vulkan forma
 format/modifier gap behind KWin ScreenCast, dmabuf import, direct scanout, and Xwayland failures).
 KWin itself requires OpenGL, so zink is not optional today; dropping zink requires either fixing pvr
 Vulkan's KMS/external-memory format support or a native GL driver (vendor). Production restored.
+
+## WORKING FIX: KWin Wayland 60 fps with legacy (non-atomic) DRM (2026-12-01 13:25)
+
+Root cause of the 30 fps Wayland compositor: on this split display/GPU setup (sunxi-drm card0 + powervr
+card1) KWin's atomic DRM path commits/presents at ~30 fps. Switching the DRM backend to legacy modesetting
+fixes it:
+
+    Environment=KWIN_DRM_NO_ATOMIC=1   (kwin_wayland user drop-in)
+
+Measured: native Wayland glmark2 57-60 fps sustained (5 runs: 60,59,57,60,60), fullscreen 59,
+Xwayland glxgears 57.1 fps, bridge capture 60 fps (`:7` 100 %, both CRD hosts ready).
+Also installed (Mesa): pvr external-memory DEDICATED_ONLY advertising and GBM linear-modifier import
+fallback (helps dmabuf imports).
