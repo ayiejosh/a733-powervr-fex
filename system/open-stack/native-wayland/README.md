@@ -947,3 +947,16 @@ So the open-stack buffer path (pvr -> card0 PRIME -> sunxi plane) is functional 
 Remaining: app-side measured rate was still 30 fps (ffplay/SDL behavior) and KWin candidates still toggle
 when effects like opening animations run; a deterministic 60 fps fullscreen client test is still needed.
 Packaged KWin and X11 production restored.
+
+## Direct primary-display CRD, no extra screen (2026-12-01 16:55)
+
+Replaced the Xvfb `:7` bridge with a direct CRD host on the primary X11 display:
+- new `crd-mirror-x0.service` + `system/crd-fex-direct-x0.sh`,
+- `x0-cookie-sync.sh` copies the SDDM `:0` cookie to `/home/radxa/.Xauthority` at service start,
+- CRD (FEX x86 host) runs with `DISPLAY=:0`, captures the real composited desktop directly,
+- `drm-capture`/Xvfb, `crd-mirror-x7*`, `wayland-input-libei`, `sink-cursor-theme` are disabled.
+Result: no extra screen, no capture daemon, no XShm->Xvfb->CRD hop; desktop fps ~50 at 1280x1024,
+one FEX host, CRD "Host ready to receive connections".
+Wayland direct-scanout improvements are preserved as source patches in
+`tools/kwin-direct-scanout.patch` and `tools/mesa-pvr-scanout.patch` (projects/tools, not active while
+the session is X11 because CRD needs an X display).
