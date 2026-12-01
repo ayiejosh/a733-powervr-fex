@@ -1,0 +1,15 @@
+[Unit]
+Description=CRD host on primary X11 :0 for ayie0690 profile (second account)
+After=crd-mirror-x0.service display-manager.service
+Wants=crd-mirror-x0.service
+
+[Service]
+Type=simple
+User=radxa
+Group=radxa
+ExecStart=/bin/bash /home/radxa/wayland-x11-bridge/scripts/crd-fex-direct-x0-acct2.sh
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=graphical.target

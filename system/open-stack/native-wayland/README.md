@@ -1015,3 +1015,16 @@ unaligned pitch (single-pixel rows cannot be walked), and made the FBCDC modifie
 (`PVR_ENABLE_FBC_MODIFIER`) so compositors only get LINEAR + the working path.
 Verified: Chromium about:blank, local 60 fps MP4 and youtube.com -> 0 ZINK errors, 0 GPU restarts,
 0 OOM; frame samples stable. Mesa rebuilt/installed in /opt/mesa-native.
+
+## Dual CRD hosts (jon + ayie0690), stock host upgraded to 159 (2026-12-01 21:47)
+
+- Two host configs exist in the CRD rootfs: jon@pionex.com (`home/crd`) and ayie0690@gmail.com
+  (`home/crd/acct2`, host name radxa-a7a-crd2). The second was not running; it now runs as
+  `crd-mirror-x0-acct2.service` on DISPLAY=:0 with its own XDG runtime and A55 pinning (main host on A76).
+- Both report "Host ready" with distinct JIDs (d30541c6... jon, 83ad00fa... ayie0690); desktop remains
+  ~59 fps with both hosts.
+- CRD is the **stock Google host**, not modified by us. Installed version was 150.0.7871.19; latest is
+  159.0.8154.7 and has been installed into the rootfs (verified ready under FEX).
+- Backups: `/home/radxa/crd150-backup-*.tar.gz` (old /opt/google/chrome-remote-desktop) and
+  `/home/radxa/crd-config-backup/{jon,ayie}`. Rollback: stop both services, restore the tar into
+  `<rootfs>/opt/google`, restore configs, start services.
