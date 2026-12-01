@@ -936,3 +936,14 @@ Two distinct blockers, now isolated:
 Conclusion: format/modifier negotiation is already correct and pvr's external-memory support is not the
 blocker for KWin; the remaining gap is KWin's scanout-candidate stability/commit continuity (effects and
 candidate resets), not missing DRM formats. Packaged KWin and X11 production restored.
+
+## Direct scanout present succeeds (2026-12-01 16:35)
+
+After unloading effects and with the XR24-linear import path, instrumented KWin shows:
+- `import: fmt=0x34325258 mod=0 1280x1024` + `import_ok` every client frame,
+- `ds_present=1` on every direct-scanout attempt (196 in one run; 433 over ~6 s with ffplay,
+  i.e. direct scanout commits at ~72/s, faster than 60).
+So the open-stack buffer path (pvr -> card0 PRIME -> sunxi plane) is functional for scanout.
+Remaining: app-side measured rate was still 30 fps (ffplay/SDL behavior) and KWin candidates still toggle
+when effects like opening animations run; a deterministic 60 fps fullscreen client test is still needed.
+Packaged KWin and X11 production restored.
