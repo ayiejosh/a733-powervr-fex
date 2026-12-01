@@ -7,6 +7,9 @@ Wants=display-manager.service
 
 [Service]
 Type=simple
+Environment=LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu
+Environment=PIPEWIRE_RUNTIME_DIR=/run/user/1000
+Environment=PULSE_SERVER=unix:/run/user/1000/pulse/native
 ExecStartPre=+/usr/local/sbin/x0-cookie-sync.sh
 ExecStart=/usr/local/sbin/crd-x0-supervisor.sh
 Restart=on-failure

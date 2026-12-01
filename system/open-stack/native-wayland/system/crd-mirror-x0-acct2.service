@@ -5,6 +5,9 @@ Wants=crd-mirror-x0.service
 
 [Service]
 Type=simple
+Environment=LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu
+Environment=PIPEWIRE_RUNTIME_DIR=/run/user/1000
+Environment=PULSE_SERVER=unix:/run/user/1000/pulse/native
 User=radxa
 Group=radxa
 ExecStart=/bin/bash /home/radxa/wayland-x11-bridge/scripts/crd-fex-direct-x0-acct2.sh
