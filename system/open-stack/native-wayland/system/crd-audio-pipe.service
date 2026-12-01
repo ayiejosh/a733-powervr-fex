@@ -1,0 +1,14 @@
+[Unit]
+Description=Feed CRD audio pipe from HDMI sink monitor
+After=pipewire.service
+[Service]
+Type=simple
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=PIPEWIRE_RUNTIME_DIR=/run/user/1000
+User=radxa
+Group=radxa
+ExecStart=/usr/local/sbin/crd-audio-pipe.sh
+Restart=always
+RestartSec=3
+[Install]
+WantedBy=graphical.target

@@ -1140,3 +1140,13 @@ Three separate faults fixed:
 3. Blank/locked session: the X server itself wedged (xdpyinfo timed out). Watchdog v3 uses `timeout 5`,
    restarts display-manager on 2 consecutive failures (max once per 5 min) and starts the bridge fallback
    after 4. Verified X responsive again, both hosts ready, 0 PipeWire errors, desktop ~58 fps.
+
+## CRD audio root cause: audio pipe was never created (2026-12-02 02:52)
+
+The SDP answer for audio was `a=recvonly` - the host was only willing to receive microphone audio, not
+send system audio. The official CRD Python launcher runs a dedicated PipeWire instance and passes
+`CHROME_REMOTE_DESKTOP_AUDIO_PIPE`; our direct host launch skipped that.
+Fix: `crd-audio-pipe.service` captures the HDMI sink monitor with `pw-cat --record --target 53
+--rate 48000 --channels 2 --format s16 --raw` into `<rootfs>/home/crd/audio_fifo`, and both host units
+get `CHROME_REMOTE_DESKTOP_AUDIO_PIPE=/home/crd/audio_fifo`. Watchdog v4 no longer restarts
+display-manager (that was kicking live sessions); it only switches to the bridge fallback and recovers.
