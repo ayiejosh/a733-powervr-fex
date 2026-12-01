@@ -1039,3 +1039,18 @@ split sunxi-drm(card0)/powervr(card1) path. Recorded :0 at 30 fps: wallpaper reg
 during YouTube playback. Persisted in `/etc/chromium.d/60-use-gl-egl`:
 `export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --use-gl=egl"`.
 Restart Chromium once for the flag to apply to an already-running browser.
+
+## CRD audio fixed; remote flicker traced to encoder starvation (2026-12-01 22:33)
+
+Audio: CRD logged "Cannot load PipeWire library" inside the FEX rootfs. Fixed by giving the host the guest
+library path and the real audio sockets:
+  LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu
+  PIPEWIRE_RUNTIME_DIR=/run/user/1000
+  PULSE_SERVER=unix:/run/user/1000/pulse/native
+After restart: no "Cannot load PipeWire" messages; x86 `pw-cli` under FEX connects to the ARM PipeWire
+core (cookie 510156737). Audio capturer can now reach the HDMI sink monitor.
+Remote flicker: host log during the ayie0690 session shows `Frame with no encode started time`, target
+framerate oscillating 60 -> 10 -> 60 and "Not scheduling capture": the VP8 encoder under FEX cannot keep
+up at 1280x1024/60. Mitigation: the ayie host is now pinned to the A76 cores (main host to A55), so the
+connected account gets the fast cores. If it still drops, lower the CRD client resolution/framerate.
+Local desktop captures (45-60 s idle and pointer-interaction) show no wallpaper/compositor flicker.
