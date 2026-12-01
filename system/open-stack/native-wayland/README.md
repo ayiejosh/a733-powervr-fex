@@ -1114,3 +1114,11 @@ stop/start cycle leaves zero orphan host processes after stop and exactly two af
 Removed legacy units that were failing on every boot: empty `rootfs-kernel-mounts.service`,
 `prime-guard.service` (missing script, superseded by open-stack-guard) and the redundant
 `fexchroot-log-trim` timer. `systemctl --failed` is now empty.
+
+## Correction: remove invalid --use-gl=egl Chromium flag (2026-12-02 01:22)
+
+Chromium 156 rejects `--use-gl=egl` ("Requested GL implementation (gl=egl-gles2) not found in allowed
+implementations"), which breaks the GPU process and produced the "no permission"/broken-Chrome symptom.
+The flag was removed from /etc/chromium.d. With the pvr tiny-pitch/FBCDC fixes, stock Chromium is now
+clean on its own: YouTube and local video show 0 GPU-init failures, 0 DRI3 pixmap errors, 0 GPU restarts,
+and a stable screen (spread 0.0).
