@@ -1157,3 +1157,10 @@ display-manager (that was kicking live sessions); it only switches to the bridge
 - `crd-display-mode.sh low|native` switches the X11 mode between 1024x768 and 1280x1024 for remote
   sessions (lower resolution gives the VP9/VP8 encoder far more headroom: realtime VP8 ~47 fps at
   1024x768 vs ~31 at 1280x1024). Verified both modes switch cleanly.
+
+## Automatic remote display profile (2026-12-02 03:18)
+
+`crd-remote-automode.service` watches the host journal: on the first "Client connected" it switches
+X11 to 1024x768 (encoder headroom ~47 fps realtime vs ~31 at native), on the last "Client disconnected"
+it restores 1280x1024. Verified service active and manual low/native switching works; the dotted
+bitrate/quality plots were encoder starvation bursts at native resolution with VP9.
