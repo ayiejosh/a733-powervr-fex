@@ -924,3 +924,15 @@ Two distinct blockers, now isolated:
    importBuffer failure was logged, but fullscreen video still ran ~30 fps, so plane import/commit
    is not completing as scanout yet. Remaining work: log `importBuffer` success and plane assignment
    in DrmPipeline, and check sunxi primary-plane format/modifier list against the client buffer.
+
+## Scanout format negotiation verified (2026-12-01 16:30)
+
+- sunxi primary plane formats include XR24/AR24 (linear) - compatible with client buffers.
+- Instrumented KWin: client dmabuf is `fmt=0x34325258 (XR24) mod=0 modifier=0 1280x1024 planes=1`;
+  `importBuffer` succeeds (`import_ok` 195x during a short ffplay fullscreen run).
+- `EglGbmLayer::currentBuffer()` shows the scanout buffer is used by the DRM pipeline, but only
+  intermittently (scanout=1: 7 samples, scanout=0: 17 samples); candidate also toggles on transient
+  `effects=1`.
+Conclusion: format/modifier negotiation is already correct and pvr's external-memory support is not the
+blocker for KWin; the remaining gap is KWin's scanout-candidate stability/commit continuity (effects and
+candidate resets), not missing DRM formats. Packaged KWin and X11 production restored.
