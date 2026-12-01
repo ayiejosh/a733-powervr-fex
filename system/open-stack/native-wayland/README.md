@@ -1054,3 +1054,10 @@ framerate oscillating 60 -> 10 -> 60 and "Not scheduling capture": the VP8 encod
 up at 1280x1024/60. Mitigation: the ayie host is now pinned to the A76 cores (main host to A55), so the
 connected account gets the fast cores. If it still drops, lower the CRD client resolution/framerate.
 Local desktop captures (45-60 s idle and pointer-interaction) show no wallpaper/compositor flicker.
+
+## Host core pinning removed (2026-12-01 22:48)
+
+Static per-account pinning (A76 for one account, A55 for the other) was a heuristic, not a requirement.
+Both hosts must run to stay online (CRD has no remote-activated start), but steady idle cost is tiny:
+0-1 % CPU and ~115 MB RSS each. Pinning removed; the scheduler now places FEX threads, so whichever host
+is connected can use the A76 cores and both idle hosts consume almost nothing.
