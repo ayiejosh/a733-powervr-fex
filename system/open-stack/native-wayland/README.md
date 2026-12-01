@@ -1003,3 +1003,15 @@ display manager, so the desktop and the CRD fallback bridge still work without t
 is healthy it removes the software drop-in. Verified healthy path: "open GPU OK (card1/powervr)".
 Fallback chain is now: direct :0 CRD -> Xvfb :7 bridge (hardware capture) -> software llvmpipe capture;
 and GPU: powervr -> software GL.
+
+## Chromium/YouTube flicker fixed in pvr Vulkan (2026-12-01 21:40)
+
+Symptom: opening YouTube in Chromium flickered; logs showed the GPU process crash-looping:
+`ZINK: vkCreateImage failed (VK_ERROR_INVALID_DRM_FORMAT_MODIFIER_PLANE_LAYOUT_EXT)` then
+`vkEndCommandBuffer ... VK_ERROR_OUT_OF_DEVICE_MEMORY`, "Restarting GPU process".
+Root cause: zink imports a **1x1 explicit dmabuf image with rowPitch=4**, and pvr rejected it because
+4 % (bpp 4 * PBE align 2 = 8) != 0. Fixed in `pvr_image.c`: allow sub-alignment-width imports to use an
+unaligned pitch (single-pixel rows cannot be walked), and made the FBCDC modifier opt-in
+(`PVR_ENABLE_FBC_MODIFIER`) so compositors only get LINEAR + the working path.
+Verified: Chromium about:blank, local 60 fps MP4 and youtube.com -> 0 ZINK errors, 0 GPU restarts,
+0 OOM; frame samples stable. Mesa rebuilt/installed in /opt/mesa-native.
