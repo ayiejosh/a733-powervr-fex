@@ -73,7 +73,7 @@ index 4e5dd853..2e5c3528 100644
     VkImageMemoryRequirementsInfo2 image_info = {
        .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_REQUIREMENTS_INFO_2,
 diff --git a/src/imagination/vulkan/pvr_formats.c b/src/imagination/vulkan/pvr_formats.c
-index 770e5739..85fb27a5 100644
+index 770e5739..5bc287fd 100644
 --- a/src/imagination/vulkan/pvr_formats.c
 +++ b/src/imagination/vulkan/pvr_formats.c
 @@ -457,6 +457,14 @@ pvr_get_buffer_format_features2(struct pvr_physical_device *pdevice,
@@ -91,19 +91,20 @@ index 770e5739..85fb27a5 100644
  static void pvr_get_drm_format_modifier_properties_list(
     struct pvr_physical_device *pdevice,
     VkFormat vk_format,
-@@ -472,8 +480,10 @@ static void pvr_get_drm_format_modifier_properties_list(
+@@ -472,8 +480,11 @@ static void pvr_get_drm_format_modifier_properties_list(
     VkDrmFormatModifierPropertiesListEXT *p = (void *)ext;
     const VkFormatFeatureFlags2 linear_features =
        pvr_get_image_format_features2(pdevice, vk_format, VK_IMAGE_TILING_LINEAR);
 +   const VkFormatFeatureFlags2 tiled_features =
 +      pvr_get_image_format_features2(pdevice, vk_format, VK_IMAGE_TILING_OPTIMAL);
-+   const bool has_tiled = pvr_format_can_fbc_modifier(vk_format);
++   const bool fbc_enabled = getenv("PVR_ENABLE_FBC_MODIFIER") != NULL;
++   const bool has_tiled = fbc_enabled && pvr_format_can_fbc_modifier(vk_format);
  
 -   /* We support LINEAR only yet */
     if (!linear_features) {
        p->drmFormatModifierCount = 0;
        return;
-@@ -491,6 +501,14 @@ static void pvr_get_drm_format_modifier_properties_list(
+@@ -491,6 +502,14 @@ static void pvr_get_drm_format_modifier_properties_list(
           mp->drmFormatModifierTilingFeatures =
              vk_format_features2_to_features(linear_features);
        }
@@ -118,7 +119,7 @@ index 770e5739..85fb27a5 100644
        break;
     }
  
-@@ -505,6 +523,13 @@ static void pvr_get_drm_format_modifier_properties_list(
+@@ -505,6 +524,13 @@ static void pvr_get_drm_format_modifier_properties_list(
           mp->drmFormatModifierPlaneCount = 1;
           mp->drmFormatModifierTilingFeatures = linear_features;
        }
@@ -132,11 +133,12 @@ index 770e5739..85fb27a5 100644
        break;
     }
  
-@@ -620,6 +645,25 @@ pvr_get_image_format_properties(struct pvr_physical_device *pdevice,
+@@ -620,6 +646,26 @@ pvr_get_image_format_properties(struct pvr_physical_device *pdevice,
        if (drm_format_mod_info &&
            drm_format_mod_info->drmFormatModifier == DRM_FORMAT_MOD_LINEAR) {
           tiling = VK_IMAGE_TILING_LINEAR;
 +      } else if (drm_format_mod_info &&
++                 getenv("PVR_ENABLE_FBC_MODIFIER") != NULL &&
 +                 drm_format_mod_info->drmFormatModifier ==
 +                    PVR_FBCDC_8X8_V13_MODIFIER &&
 +                 pvr_format_can_fbc_modifier(info->format) &&
@@ -158,7 +160,7 @@ index 770e5739..85fb27a5 100644
        } else {
           result = vk_error(pdevice, VK_ERROR_FORMAT_NOT_SUPPORTED);
           goto err_unsupported_format;
-@@ -864,7 +908,8 @@ VkResult pvr_GetPhysicalDeviceImageFormatProperties2(
+@@ -864,7 +910,8 @@ VkResult pvr_GetPhysicalDeviceImageFormatProperties2(
  
           external_props->externalMemoryProperties.externalMemoryFeatures =
              VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT |
@@ -168,7 +170,7 @@ index 770e5739..85fb27a5 100644
           external_props->externalMemoryProperties.compatibleHandleTypes =
              VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT |
              VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
-@@ -927,7 +972,8 @@ void pvr_GetPhysicalDeviceExternalBufferProperties(
+@@ -927,7 +974,8 @@ void pvr_GetPhysicalDeviceExternalBufferProperties(
        /* clang-format off */
        pExternalBufferProperties->externalMemoryProperties.externalMemoryFeatures =
           VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT |
@@ -179,7 +181,7 @@ index 770e5739..85fb27a5 100644
           VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT |
           VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT;
 diff --git a/src/imagination/vulkan/pvr_image.c b/src/imagination/vulkan/pvr_image.c
-index d57265dd..6f6054f4 100644
+index d57265dd..b245e0c7 100644
 --- a/src/imagination/vulkan/pvr_image.c
 +++ b/src/imagination/vulkan/pvr_image.c
 @@ -21,6 +21,8 @@
@@ -208,7 +210,7 @@ index d57265dd..6f6054f4 100644
        break;
     }
  }
-@@ -228,18 +234,30 @@ static VkResult pvr_pick_modifier(const VkImageCreateInfo *pCreateInfo,
+@@ -228,30 +234,56 @@ static VkResult pvr_pick_modifier(const VkImageCreateInfo *pCreateInfo,
           pCreateInfo->pNext,
           IMAGE_DRM_FORMAT_MODIFIER_EXPLICIT_CREATE_INFO_EXT);
  
@@ -238,13 +240,40 @@ index d57265dd..6f6054f4 100644
 +      /* The FBCDC layout is implicit (headers/twiddling); explicit plane layouts are only
 +       * meaningful for LINEAR. */
 +      if (explicit_mod->drmFormatModifier != DRM_FORMAT_MOD_LINEAR ||
-+          explicit_mod->drmFormatModifierPlaneCount != 1)
++          explicit_mod->drmFormatModifierPlaneCount != 1) {
++         if (getenv("PVR_DEBUG_MODIFIER"))
++            fprintf(stderr, "pvr: explicit mod=%llx planes=%u reject\n",
++                    (unsigned long long)explicit_mod->drmFormatModifier,
++                    explicit_mod->drmFormatModifierPlaneCount);
 +         return VK_ERROR_INVALID_DRM_FORMAT_MODIFIER_PLANE_LAYOUT_EXT;
++      }
 +
        *modifier = explicit_mod->drmFormatModifier;
  
        if (explicit_mod->pPlaneLayouts[0].offset != 0)
-@@ -278,7 +296,12 @@ VkResult pvr_CreateImage(VkDevice _device,
+          return VK_ERROR_INVALID_DRM_FORMAT_MODIFIER_PLANE_LAYOUT_EXT;
+ 
+       if (explicit_mod->pPlaneLayouts[0].rowPitch %
+-          (bpp * pbe_stride_align) != 0) {
++              (bpp * pbe_stride_align) != 0 &&
++          pCreateInfo->extent.width > pbe_stride_align) {
++         if (getenv("PVR_DEBUG_MODIFIER"))
++            fprintf(stderr, "pvr: pitch=%llu bpp=%u align=%u width=%u reject\n",
++                    (unsigned long long)explicit_mod->pPlaneLayouts[0].rowPitch, bpp,
++                    pbe_stride_align, pCreateInfo->extent.width);
+          return VK_ERROR_INVALID_DRM_FORMAT_MODIFIER_PLANE_LAYOUT_EXT;
+       }
+ 
+       if (explicit_mod->pPlaneLayouts[0].rowPitch <
+           pCreateInfo->extent.width * bpp) {
++         if (getenv("PVR_DEBUG_MODIFIER"))
++            fprintf(stderr, "pvr: pitch too small %llu < %llu reject\n",
++                    (unsigned long long)explicit_mod->pPlaneLayouts[0].rowPitch,
++                    (unsigned long long)pCreateInfo->extent.width * bpp);
+          return VK_ERROR_INVALID_DRM_FORMAT_MODIFIER_PLANE_LAYOUT_EXT;
+       }
+    }
+@@ -278,7 +310,12 @@ VkResult pvr_CreateImage(VkDevice _device,
     if (!image)
        return vk_error(device, VK_ERROR_OUT_OF_HOST_MEMORY);
  
@@ -258,7 +287,7 @@ index d57265dd..6f6054f4 100644
  
     *pImage = pvr_image_to_handle(image);
  
-@@ -324,9 +347,9 @@ static bool pvr_image_view_formats_may_fbc(const VkImageCreateInfo *pCreateInfo)
+@@ -324,9 +361,9 @@ static bool pvr_image_view_formats_may_fbc(const VkImageCreateInfo *pCreateInfo)
     return true;
  }
  
@@ -271,7 +300,7 @@ index d57265dd..6f6054f4 100644
  {
     unsigned pbe_stride_align = get_pbe_stride_align(&device->pdevice->dev_info);
  
-@@ -338,9 +361,7 @@ void pvr_image_init(struct pvr_device *device,
+@@ -338,9 +375,7 @@ void pvr_image_init(struct pvr_device *device,
                                         pbe_stride_align,
                                         &image->vk.drm_format_mod);
        if (res != VK_SUCCESS)
@@ -282,7 +311,7 @@ index d57265dd..6f6054f4 100644
     }
  
     pvr_image_init_memlayout(image);
-@@ -371,15 +392,21 @@ void pvr_image_init(struct pvr_device *device,
+@@ -371,15 +406,21 @@ void pvr_image_init(struct pvr_device *device,
                  image->plane_count == 1 &&
                  !(pCreateInfo->flags & ~VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT) &&
                  pvr_image_view_formats_may_fbc(pCreateInfo) &&
@@ -306,7 +335,7 @@ index d57265dd..6f6054f4 100644
  }
  
  void pvr_image_fini(struct pvr_device *device, struct pvr_image *image)
-@@ -512,7 +539,9 @@ void pvr_GetDeviceImageSubresourceLayout(
+@@ -512,7 +553,9 @@ void pvr_GetDeviceImageSubresourceLayout(
     struct pvr_image image = { 0 };
  
     vk_image_init(&device->vk, &image.vk, pInfo->pCreateInfo);
