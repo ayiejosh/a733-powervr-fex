@@ -974,3 +974,10 @@ With KWin X11 `AllowTearing=false`, direct :0 CRD on A76 cores and no bridge:
 sustained 30 s glxgears: 59.6, 60.02, 60.02, 60.02, 59.97, 60.07 fps; fullscreen 59.4.
 No Xvfb, no drm-capture, one non-root FEX CRD host on DISPLAY=:0, cookie-synced auth.
 Wayland scanout patches preserved in tools/ but inactive (X11 session needed for CRD direct capture).
+
+## Boot path cleaned to the single direct stack (2026-12-01 17:10)
+
+Removed the obsolete unit files (`crd-mirror-x7`, `crd-mirror-x7-2`, `drm-capture`,
+`wayland-input-libei`, `sink-cursor-theme`); only `crd-mirror-x0.service` remains enabled.
+Idle desktop: X ~9 %, kwin_x11 ~8 %, plasmashell ~4 %, one FEX host; no Xvfb, no capture daemon.
+This also removes the old per-frame KMS read (~315 MB/s at 60 fps) and the Xvfb copy from the remote path.
