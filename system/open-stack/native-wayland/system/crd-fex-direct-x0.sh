@@ -12,5 +12,5 @@ CFG=$(ls "$ROOTFS"/home/crd/.config/chrome-remote-desktop/host#*.json 2>/dev/nul
 [ -z "$CFG" ] && { echo "no host config"; sleep 5; exit 1; }
 cat "$CFG" | env DISPLAY=:0 XAUTHORITY="$XAUTHORITY" HOME="$ROOTFS/home/crd" USER=crd \
   XDG_RUNTIME_DIR=/tmp/fexrun FEX_ROOTFS="$ROOTFS" GLIBC_TUNABLES=glibc.pthread.rseq=0 \
-  taskset -c 4-5 /opt/fex-test/bin/FEX "$ROOTFS/opt/google/chrome-remote-desktop/chrome-remote-desktop-host" \
+/opt/fex-test/bin/FEX "$ROOTFS/opt/google/chrome-remote-desktop/chrome-remote-desktop-host" \
   --host-config=- --enable-logging --v=0
