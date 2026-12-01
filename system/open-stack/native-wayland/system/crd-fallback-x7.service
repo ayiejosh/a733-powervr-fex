@@ -1,0 +1,10 @@
+[Unit]
+Description=Fallback CRD bridge (Xvfb :7 + KMS capture) when direct :0 host fails
+After=display-manager.service
+[Service]
+Type=simple
+ExecStart=/bin/bash /home/radxa/wayland-x11-bridge/scripts/crd-fallback-x7.sh
+Restart=on-failure
+RestartSec=15
+[Install]
+WantedBy=graphical.target

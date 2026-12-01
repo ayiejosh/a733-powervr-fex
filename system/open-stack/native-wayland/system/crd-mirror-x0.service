@@ -1,15 +1,15 @@
 [Unit]
+StartLimitIntervalSec=180
+StartLimitBurst=3
 Description=CRD host under FEX on primary X11 display :0 (no Xvfb)
 After=display-manager.service
 Wants=display-manager.service
 
 [Service]
 Type=simple
-User=radxa
-Group=radxa
 ExecStartPre=+/usr/local/sbin/x0-cookie-sync.sh
-ExecStart=/bin/bash /home/radxa/wayland-x11-bridge/scripts/crd-fex-direct-x0.sh
-Restart=always
+ExecStart=/usr/local/sbin/crd-x0-supervisor.sh
+Restart=on-failure
 RestartSec=5
 
 [Install]
