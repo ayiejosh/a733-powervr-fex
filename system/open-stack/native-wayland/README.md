@@ -908,3 +908,19 @@ Known unresolved: compositor frame-locked 60 is not stable; Wayland 30 (a transi
 observed but not reproducible). Root causes documented above: ~10-28 ms zink/pvr composite, late (~15 ms)
 X11 presentation feedback, KWin single-frame X11 pipeline, split sunxi-drm(card0)/pvr(card1) scanout.
 Repro commands: see sections above.
+
+## Making KMS-scanout external formats available: findings (2026-12-01 15:50)
+
+Two distinct blockers, now isolated:
+1. gamescope: pvr Vulkan's DRM node is `/dev/dri/card1`, but KMS is `/dev/dri/card0` (sunxi-drm).
+   Gamescope requires the Vulkan device itself to be a KMS device and exits with
+   "'/dev/dri/card1' is not a KMS device". No Vulkan format/modifier extension can fix a split
+   render/display DRM topology inside gamescope; it needs a compositor that supports separate
+   render and KMS devices (KWin does).
+2. KWin Wayland direct scanout: instrumented `WorkspaceScene::scanoutCandidates` and
+   `EglGbmLayer::doImportScanoutBuffer`. Candidate was rejected with `window_not_eligible`:
+   `full=0` for glmark2 (it does not set xdg fullscreen) and `effects=1` for ffplay fullscreen.
+   After unloading all KWin effects, the fullscreen video window becomes a candidate; no
+   importBuffer failure was logged, but fullscreen video still ran ~30 fps, so plane import/commit
+   is not completing as scanout yet. Remaining work: log `importBuffer` success and plane assignment
+   in DrmPipeline, and check sunxi primary-plane format/modifier list against the client buffer.
