@@ -1122,3 +1122,11 @@ implementations"), which breaks the GPU process and produced the "no permission"
 The flag was removed from /etc/chromium.d. With the pvr tiny-pitch/FBCDC fixes, stock Chromium is now
 clean on its own: YouTube and local video show 0 GPU-init failures, 0 DRI3 pixmap errors, 0 GPU restarts,
 and a stable screen (spread 0.0).
+
+## CRD "Access denied"/no-permission: NoNewPrivileges broke PAM (2026-12-02 01:33)
+
+CRD logs showed `pam_acct_mgmt() returned error 7` and "Local login check for crd failed", then
+`Access denied for client` for both accounts. Cause: `NoNewPrivileges=yes` on the host units blocks the
+setuid `unix_chkpwd` helper PAM needs to read the guest `/etc/shadow`; sessions worked before that flag
+was added. Removed NoNewPrivileges from both units (KillMode/TimeoutStopSec/UMask hardening kept).
+Both hosts restarted and ready; PAM checks can succeed again.
