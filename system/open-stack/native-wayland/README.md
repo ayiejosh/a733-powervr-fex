@@ -1061,3 +1061,9 @@ Static per-account pinning (A76 for one account, A55 for the other) was a heuris
 Both hosts must run to stay online (CRD has no remote-activated start), but steady idle cost is tiny:
 0-1 % CPU and ~115 MB RSS each. Pinning removed; the scheduler now places FEX threads, so whichever host
 is connected can use the A76 cores and both idle hosts consume almost nothing.
+
+## FEX multiblock JIT for CRD hosts (2026-12-01 23:40)
+
+x86 openssl under FEX: multiblock improves small-block SHA-256 by +40-77 % (16 B 16.2->28.7 MB/s,
+64 B 57.2->93.0, 256 B 165.7->233.3) and large blocks slightly. Enabled `FEX_MULTIBLOCK=1` on both CRD
+host services; both still reach "Host ready", idle 0 %, desktop 59.1-59.5 fps.
