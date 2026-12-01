@@ -1,0 +1,6 @@
+[Unit]
+Description=Sync CRD :0 X cookie and restart hosts on auth change
+After=display-manager.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/crd-x0-watchdog.sh

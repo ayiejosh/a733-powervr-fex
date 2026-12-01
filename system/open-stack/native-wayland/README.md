@@ -1067,3 +1067,10 @@ is connected can use the A76 cores and both idle hosts consume almost nothing.
 x86 openssl under FEX: multiblock improves small-block SHA-256 by +40-77 % (16 B 16.2->28.7 MB/s,
 64 B 57.2->93.0, 256 B 165.7->233.3) and large blocks slightly. Enabled `FEX_MULTIBLOCK=1` on both CRD
 host services; both still reach "Host ready", idle 0 %, desktop 59.1-59.5 fps.
+
+## CRD X-cookie watchdog (2026-12-01 23:33)
+
+`crd-x0-watchdog.timer` (30 s) compares the current SDDM `:0` cookie with the one the hosts use; on change
+it reinstalls `/home/radxa/.Xauthority` and restarts both host services. Verified by restarting
+display-manager: cookie updated, both hosts restarted and reached "Host ready" (2/2) within the timer
+window, so a compositor restart no longer leaves the remote session blank.
