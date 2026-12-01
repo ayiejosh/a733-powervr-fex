@@ -1090,3 +1090,9 @@ resolution with software VP8 under FEX; use a lower CRD client resolution for sm
 Host services keep `NoNewPrivileges=yes`; ProtectKernel*/RestrictSUIDSGID were reverted because they broke
 the root->radxa runuser handoff. Removed an orphan x7 fallback host left from an earlier test; exactly one
 host process per account now.
+
+## Watchdog v2: debounced X-death fallback + recovery (2026-12-02 00:04)
+
+The watchdog now compares the actual cookie file (not only a stored hash), requires two consecutive
+`xdpyinfo` failures before starting the bridge fallback, and switches back to direct hosts after two
+successful checks once X returns. Avoids the false fallback triggered during host restarts.

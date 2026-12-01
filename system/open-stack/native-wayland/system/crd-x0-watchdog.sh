@@ -1,13 +1,38 @@
 #!/bin/bash
-# Keeps the direct CRD hosts' X cookie in sync and restarts them if :0 auth changes.
+# Keeps CRD :0 hosts healthy: cookie sync, X-death fallback, and recovery back to direct.
 AUTH=$(ls /run/sddm/xauth_* 2>/dev/null | head -1)
 STATE=/run/crd-x0-auth.md5
+DOWN=/run/crd-x0-xdown
+RECOVER=/run/crd-x0-recover
 log() { logger -t crd-x0-watchdog "$*"; }
 [ -z "$AUTH" ] && { log "no SDDM auth file"; exit 0; }
 NEW=$(md5sum "$AUTH" | awk '{print $1}')
+CUR=$(md5sum /home/radxa/.Xauthority 2>/dev/null | awk '{print $1}')
 OLD=$(cat "$STATE" 2>/dev/null)
-if [ "$NEW" = "$OLD" ]; then exit 0; fi
-install -m 600 -o radxa -g radxa "$AUTH" /home/radxa/.Xauthority
-echo "$NEW" > "$STATE"
-log "X auth changed; cookie synced and hosts restarted"
-systemctl try-restart crd-mirror-x0 crd-mirror-x0-acct2
+if [ "$NEW" != "$CUR" ] || [ "$NEW" != "$OLD" ]; then
+  install -m 600 -o radxa -g radxa "$AUTH" /home/radxa/.Xauthority
+  echo "$NEW" > "$STATE"
+  log "X auth changed; cookie synced and hosts restarted"
+  systemctl try-restart crd-mirror-x0 crd-mirror-x0-acct2
+fi
+if ! DISPLAY=:0 XAUTHORITY=/home/radxa/.Xauthority xdpyinfo >/dev/null 2>&1; then
+  n=$(( $(cat "$DOWN" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DOWN"
+  if [ "$n" -ge 2 ] && ! systemctl is-active --quiet crd-fallback-x7; then
+    log ":0 unreachable twice; starting bridge fallback"
+    systemctl start crd-fallback-x7
+  fi
+  exit 0
+fi
+rm -f "$DOWN"
+if [ -f "$DOWN" ] && systemctl is-active --quiet crd-fallback-x7; then
+  n=$(( $(cat "$RECOVER" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$RECOVER"
+  if [ "$n" -ge 2 ]; then
+    log ":0 recovered; stopping fallback and restarting direct hosts"
+    systemctl stop crd-fallback-x7
+    systemctl reset-failed crd-mirror-x0 crd-mirror-x0-acct2 2>/dev/null
+    systemctl start crd-mirror-x0 crd-mirror-x0-acct2
+    rm -f "$DOWN" "$RECOVER"
+  fi
+else
+  rm -f "$RECOVER"
+fi
