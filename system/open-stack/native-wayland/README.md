@@ -896,3 +896,15 @@ master exits) engages direct scanout and repeats 60.
 - Clean build with linear-dmabuf EGL patch: 28-29 fps.
 So no configuration tested reproduces 57-60 durably; the lucky session remains unexplained (startup/DRM
 or GPU power state). Packaged KWin and X11 production restored (`:7` 100 %, CRD ready).
+
+## Final state (2026-12-01 15:35)
+
+Production:
+- X11 session (`plasmax11`), kwin_x11 + zink over open pvr Vulkan, patched Xorg modesetting (PRIME AddFB).
+- drm-capture 60 fps, Xvfb `:7` 100 %, both CRD hosts ready, FEX-2611 for x86 clients.
+- Frame-locked client: ~45-55 fps at 1280x1024; uncapped: ~119 fps (300x300 up to ~190).
+- GPU: PowerVR BXM-4-64 MC1 core, fixed 1008 MHz; CPU 6xA55@1794 + 2xA76@2002; KWin unpinned.
+Known unresolved: compositor frame-locked 60 is not stable; Wayland 30 (a transient 57-60 session was
+observed but not reproducible). Root causes documented above: ~10-28 ms zink/pvr composite, late (~15 ms)
+X11 presentation feedback, KWin single-frame X11 pipeline, split sunxi-drm(card0)/pvr(card1) scanout.
+Repro commands: see sections above.
