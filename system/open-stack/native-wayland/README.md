@@ -1081,3 +1081,12 @@ x86 `pw-cat` from the FEX rootfs recorded the HDMI sink monitor while a 1 kHz to
 1,036,288 bytes captured, peak 2896, 268,884 non-silent samples. This is the same PipeWire capture API
 CRD's audio capturer uses, so audio pass-through now has a verified working path (library load + socket +
 monitor capture).
+
+## Remote encoder ceiling measured; host hardening (2026-12-02 00:00)
+
+Static x86 ffmpeg under FEX, VP8 1280x1024: ~12 fps default, ~31-34 fps with realtime/cpu-used 8;
+960x768 ~22 fps, 640x512 ~31 fps. Multiblock adds ~20 %. So 60 fps remote is impossible at native
+resolution with software VP8 under FEX; use a lower CRD client resolution for smooth remote.
+Host services keep `NoNewPrivileges=yes`; ProtectKernel*/RestrictSUIDSGID were reverted because they broke
+the root->radxa runuser handoff. Removed an orphan x7 fallback host left from an earlier test; exactly one
+host process per account now.
