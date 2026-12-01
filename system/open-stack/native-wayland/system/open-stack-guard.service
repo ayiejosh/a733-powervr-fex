@@ -1,0 +1,9 @@
+[Unit]
+Description=Verify open PowerVR stack, fall back to software GL if missing
+After=display-manager.service
+Wants=display-manager.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/open-stack-guard.sh
+[Install]
+WantedBy=graphical.target
