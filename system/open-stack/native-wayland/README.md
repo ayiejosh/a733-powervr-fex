@@ -1103,3 +1103,8 @@ Added `CRD_WD_DISPLAY` override and fixed the recovery ordering bug. Unit-tested
 two failures on :99 -> bridge fallback active (Xvfb :7, direct host stopped); two successes on :0 ->
 fallback stopped, direct hosts restarted, no Xvfb. Journal: ":0 unreachable twice; starting bridge
 fallback" then ":0 recovered; stopping fallback and restarting direct hosts".
+
+## Host teardown hardening (2026-12-02 00:17)
+
+Added KillMode=control-group, TimeoutStopSec=15 and UMask=0077 to both CRD host units. Verified a full
+stop/start cycle leaves zero orphan host processes after stop and exactly two after start, both active.
