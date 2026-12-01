@@ -994,3 +994,12 @@ This also removes the old per-frame KMS read (~315 MB/s at 60 fps) and the Xvfb 
    `crd-mirror-x0`.
 Verified: 3 forced host kills -> fallback active, Xvfb :7 100 %, FEX host DISPLAY=:7; then restored
 direct :0 with no Xvfb.
+
+## GPU fallback layer (2026-12-01 17:16)
+
+`open-stack-guard.service` runs at graphical boot: if `/dev/dri/card1` or the `powervr` driver binding is
+missing, it writes a display-manager drop-in enabling `LIBGL_ALWAYS_SOFTWARE=1`/llvmpipe and restarts the
+display manager, so the desktop and the CRD fallback bridge still work without the GPU. When the open GPU
+is healthy it removes the software drop-in. Verified healthy path: "open GPU OK (card1/powervr)".
+Fallback chain is now: direct :0 CRD -> Xvfb :7 bridge (hardware capture) -> software llvmpipe capture;
+and GPU: powervr -> software GL.
