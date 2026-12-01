@@ -1028,3 +1028,14 @@ Verified: Chromium about:blank, local 60 fps MP4 and youtube.com -> 0 ZINK error
 - Backups: `/home/radxa/crd150-backup-*.tar.gz` (old /opt/google/chrome-remote-desktop) and
   `/home/radxa/crd-config-backup/{jon,ayie}`. Rollback: stop both services, restore the tar into
   `<rootfs>/opt/google`, restore configs, start services.
+
+## Chromium flicker #2: DRI3 pixmap BadAlloc -> use EGL (2026-12-01 22:12)
+
+After the YouTube GPU-crash fix, Chromium still flickered with:
+`dri3_alloc_render_buffer: xcb_dri3_pixmap_from_buffer failed` / `X error: 11` (BadAlloc) on the
+split sunxi-drm(card0)/powervr(card1) path. Recorded :0 at 30 fps: wallpaper region alternated
+18 <-> 63 brightness (two composited states), video region smooth.
+`--use-gl=egl` removes the DRI3 path entirely: 0 pixmap failures, 0 GPU restarts, wallpaper spread 0.1
+during YouTube playback. Persisted in `/etc/chromium.d/60-use-gl-egl`:
+`export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --use-gl=egl"`.
+Restart Chromium once for the flag to apply to an already-running browser.
