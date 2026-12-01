@@ -1096,3 +1096,10 @@ host process per account now.
 The watchdog now compares the actual cookie file (not only a stored hash), requires two consecutive
 `xdpyinfo` failures before starting the bridge fallback, and switches back to direct hosts after two
 successful checks once X returns. Avoids the false fallback triggered during host restarts.
+
+## Watchdog failover/recovery verified (2026-12-02 00:14)
+
+Added `CRD_WD_DISPLAY` override and fixed the recovery ordering bug. Unit-tested the full cycle:
+two failures on :99 -> bridge fallback active (Xvfb :7, direct host stopped); two successes on :0 ->
+fallback stopped, direct hosts restarted, no Xvfb. Journal: ":0 unreachable twice; starting bridge
+fallback" then ":0 recovered; stopping fallback and restarting direct hosts".
