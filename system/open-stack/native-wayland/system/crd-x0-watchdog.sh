@@ -15,7 +15,7 @@ if [ "$NEW" != "$CUR" ] || [ "$NEW" != "$OLD" ]; then
   log "X auth changed; cookie synced and hosts restarted"
   systemctl try-restart crd-mirror-x0 crd-mirror-x0-acct2
 fi
-if ! DISPLAY=:0 XAUTHORITY=/home/radxa/.Xauthority xdpyinfo >/dev/null 2>&1; then
+if ! DISPLAY=${CRD_WD_DISPLAY:-:0} XAUTHORITY=/home/radxa/.Xauthority xdpyinfo >/dev/null 2>&1; then
   n=$(( $(cat "$DOWN" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DOWN"
   if [ "$n" -ge 2 ] && ! systemctl is-active --quiet crd-fallback-x7; then
     log ":0 unreachable twice; starting bridge fallback"
@@ -23,8 +23,7 @@ if ! DISPLAY=:0 XAUTHORITY=/home/radxa/.Xauthority xdpyinfo >/dev/null 2>&1; the
   fi
   exit 0
 fi
-rm -f "$DOWN"
-if [ -f "$DOWN" ] && systemctl is-active --quiet crd-fallback-x7; then
+if systemctl is-active --quiet crd-fallback-x7; then
   n=$(( $(cat "$RECOVER" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$RECOVER"
   if [ "$n" -ge 2 ]; then
     log ":0 recovered; stopping fallback and restarting direct hosts"
@@ -34,5 +33,5 @@ if [ -f "$DOWN" ] && systemctl is-active --quiet crd-fallback-x7; then
     rm -f "$DOWN" "$RECOVER"
   fi
 else
-  rm -f "$RECOVER"
+  rm -f "$DOWN" "$RECOVER"
 fi
