@@ -1130,3 +1130,13 @@ CRD logs showed `pam_acct_mgmt() returned error 7` and "Local login check for cr
 setuid `unix_chkpwd` helper PAM needs to read the guest `/etc/shadow`; sessions worked before that flag
 was added. Removed NoNewPrivileges from both units (KillMode/TimeoutStopSec/UMask hardening kept).
 Both hosts restarted and ready; PAM checks can succeed again.
+
+## CRD unusable chain: PAM + PipeWire soname + wedged X (2026-12-02 01:43)
+
+Three separate faults fixed:
+1. Access denied: NoNewPrivileges blocked PAM unix_chkpwd -> removed.
+2. Audio/video setup: CRD dlopens unversioned libpipewire-0.3.so; rootfs only had .so.0 -> symlink added
+   (0 "Cannot load PipeWire" after).
+3. Blank/locked session: the X server itself wedged (xdpyinfo timed out). Watchdog v3 uses `timeout 5`,
+   restarts display-manager on 2 consecutive failures (max once per 5 min) and starts the bridge fallback
+   after 4. Verified X responsive again, both hosts ready, 0 PipeWire errors, desktop ~58 fps.
