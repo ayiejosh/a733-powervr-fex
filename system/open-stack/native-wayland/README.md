@@ -850,3 +850,14 @@ built `kwin_wayland`, installed it over the system binary and tested:
 So the linear-modifier import change alone does not enable direct scanout or sustain 60; the remaining
 issue is in KWin's Wayland direct-scanout/plane selection path (or the client buffer path). System
 `kwin_wayland` restored; production back on X11 (`:7` 100 %, CRD hosts ready).
+
+## Can zink be skipped? Vulkan compositor test (2026-12-01 12:25)
+
+Installed gamescope (Vulkan-native micro-compositor) and ran it on DRM:
+`gamescope --backend drm -W 1280 -H 1024 -- glxgears -fullscreen` ->
+`vulkan: failed to find Vulkan format suitable for KMS`.
+
+So the pvr Vulkan driver does not expose any KMS-scanout-compatible Vulkan format (the same DRM
+format/modifier gap behind KWin ScreenCast, dmabuf import, direct scanout, and Xwayland failures).
+KWin itself requires OpenGL, so zink is not optional today; dropping zink requires either fixing pvr
+Vulkan's KMS/external-memory format support or a native GL driver (vendor). Production restored.
