@@ -806,3 +806,15 @@ alone cannot exceed it without bypassing the pending/vblank gating entirely.
 Production restored (system KWin, `:7` 100 %, CRD ready). Remaining fix: bypass feedback gating in KWin's
 X11 loop (paint on timer, treat presentation as advisory) or move to a compositor/backend whose present
 path sustains 60 on this driver.
+
+## Clean X11 trace after fixing log pollution (2026-12-01 09:30)
+
+Trace files were root-owned and accumulated across runs; cleaned and re-ran one controlled config
+(source KWin, X11, zink, refresh 60000):
+- compositor present rate **19.9 swaps/s**, vblank events **19.9/s**, vblank interval p50 33.3 ms,
+- compositor render **p50 13.0 ms, p90 28.3 ms**,
+- client glxgears frame-locked 38-41 fps, uncapped 112-190.
+So both factors are real: zink/pvr X11 compositing is too slow (p90 > frame budget) and the GLX
+present/vblank feedback is late (~15 ms) and low-rate (~20-35 Hz). A stable 60 needs a faster
+texture-from-pixmap/composite path or direct scanout, plus loop scheduling that tolerates late feedback.
+System KWin and production restored.
