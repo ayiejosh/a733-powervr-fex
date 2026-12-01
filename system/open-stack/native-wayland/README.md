@@ -1108,3 +1108,9 @@ fallback" then ":0 recovered; stopping fallback and restarting direct hosts".
 
 Added KillMode=control-group, TimeoutStopSec=15 and UMask=0077 to both CRD host units. Verified a full
 stop/start cycle leaves zero orphan host processes after stop and exactly two after start, both active.
+
+## Removed stale boot units (2026-12-02 00:20)
+
+Removed legacy units that were failing on every boot: empty `rootfs-kernel-mounts.service`,
+`prime-guard.service` (missing script, superseded by open-stack-guard) and the redundant
+`fexchroot-log-trim` timer. `systemctl --failed` is now empty.
