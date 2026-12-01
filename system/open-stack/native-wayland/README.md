@@ -967,3 +967,10 @@ the session is X11 because CRD needs an X display).
 - Service hardened: runs as `radxa` (`User=radxa`), cookie sync runs privileged (`ExecStartPre=+`).
 Measured with direct :0 capture active: glxgears 1200x1000 **59.1, 59.3, 59.3, 58.8**, fullscreen 59.7 fps;
 FEX host CPU ~21.5 %. No Xvfb, no drm-capture, one FEX host, CRD "Host ready".
+
+## Desktop locked at 60 fps, no extra screen (2026-12-01 17:05)
+
+With KWin X11 `AllowTearing=false`, direct :0 CRD on A76 cores and no bridge:
+sustained 30 s glxgears: 59.6, 60.02, 60.02, 60.02, 59.97, 60.07 fps; fullscreen 59.4.
+No Xvfb, no drm-capture, one non-root FEX CRD host on DISPLAY=:0, cookie-synced auth.
+Wayland scanout patches preserved in tools/ but inactive (X11 session needed for CRD direct capture).
