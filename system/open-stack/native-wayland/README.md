@@ -818,3 +818,15 @@ So both factors are real: zink/pvr X11 compositing is too slow (p90 > frame budg
 present/vblank feedback is late (~15 ms) and low-rate (~20-35 Hz). A stable 60 needs a faster
 texture-from-pixmap/composite path or direct scanout, plus loop scheduling that tolerates late feedback.
 System KWin and production restored.
+
+## Options 1-3 experiments (2026-12-01 10:05)
+
+1. Composite breakdown: `makeCurrent` 0.0 ms, `glXWaitX` 0.0 ms, GPU render p50 **10.6 ms** -> the cost is
+   the zink/PowerVR GPU composite (texture-from-pixmap + draw), not X server sync. Optimizing this needs
+   Mesa zink changes (zero-copy X pixmap import / fewer full-screen passes).
+2. Direct scanout: not yet re-tested after the AddFB fix; requires KWin Wayland dmabuf path or an X11
+   unredirect mechanism (KWin 6 X11 has no fullscreen unredirect support).
+3. Fixed-rate dispatch: patching RenderLoop to call `dispatch()` directly on a 60 Hz timer crashed KWin
+   (crash-recovery spawn); reverted. Bypassing KWin's pending/feedback gating needs a larger compositor-loop
+   refactor.
+Production recovered after tests: X11 desktop, `:7` 100 %, both CRD hosts ready, ~42 fps locked.
