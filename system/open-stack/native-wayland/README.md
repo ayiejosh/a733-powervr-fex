@@ -886,3 +886,13 @@ So the 60 fps session depended on a transient startup/DRM state (likely direct s
 not on a reproducible configuration. Packaged KWin restored, X11 production healthy (`:7` 100 %).
 Next reproducibility question: whether starting KWin while KMS is already modeset (after another DRM
 master exits) engages direct scanout and repeats 60.
+
+## Legacy/clock tests and the 60 fps race (2026-12-01 14:25)
+
+- `KWIN_DRM_NO_ATOMIC` does not exist in KWin 6.3.6; the earlier 60 fps session was the known startup
+  race, not that env.
+- Real legacy switch `KWIN_DRM_NO_AMS=1`: Wayland 28-31 fps (no gain).
+- Forced GPU clock `clk_rate_mhz=800`: X11 43-55 (one 55), Wayland 29-31; 1000/1200 no better.
+- Clean build with linear-dmabuf EGL patch: 28-29 fps.
+So no configuration tested reproduces 57-60 durably; the lucky session remains unexplained (startup/DRM
+or GPU power state). Packaged KWin and X11 production restored (`:7` 100 %, CRD ready).
