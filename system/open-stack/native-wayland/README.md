@@ -981,3 +981,16 @@ Removed the obsolete unit files (`crd-mirror-x7`, `crd-mirror-x7-2`, `drm-captur
 `wayland-input-libei`, `sink-cursor-theme`); only `crd-mirror-x0.service` remains enabled.
 Idle desktop: X ~9 %, kwin_x11 ~8 %, plasmashell ~4 %, one FEX host; no Xvfb, no capture daemon.
 This also removes the old per-frame KMS read (~315 MB/s at 60 fps) and the Xvfb copy from the remote path.
+
+## Layered fallbacks (2026-12-01 17:15)
+
+1. Session/display: X11 primary (60 fps). If X11/CRD X access fails, the bridge captures KMS directly
+   into Xvfb :7, so remote still works even with no compositor.
+2. CRD host: `crd-mirror-x0` runs `/usr/local/sbin/crd-x0-supervisor.sh` (root) which runs the host as
+   `radxa`. After 3 short failures it logs `direct host failed 3x` and starts `crd-fallback-x7`.
+3. Capture render: fallback bridge tries hardware (zink/pvr) capture first; if `:7` does not come up,
+   it retries with `CAPTURE_SOFTWARE=1` (llvmpipe, ~20 fps but functional).
+4. Recovery: stop `crd-fallback-x7`, reset the failure counter (`rm /run/crd-x0-fails`), start
+   `crd-mirror-x0`.
+Verified: 3 forced host kills -> fallback active, Xvfb :7 100 %, FEX host DISPLAY=:7; then restored
+direct :0 with no Xvfb.
