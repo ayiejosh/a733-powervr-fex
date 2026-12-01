@@ -830,3 +830,12 @@ System KWin and production restored.
    (crash-recovery spawn); reverted. Bypassing KWin's pending/feedback gating needs a larger compositor-loop
    refactor.
 Production recovered after tests: X11 desktop, `:7` 100 %, both CRD hosts ready, ~42 fps locked.
+
+## Direct-scanout/Wayland re-test (2026-12-01 10:50)
+
+- KWin Wayland windowed and fullscreen: 30 and 37 fps; no direct-scanout bypass for fullscreen EGL clients.
+- dmabuf fullscreen client still not displayed (black) in Wayland, though standalone EGL import of the same
+  linear ARGB8888 dmabuf succeeds; so the failure is in KWin's linux-dmabuf surface path, not raw EGL import.
+- KWin's `EglDisplay::importDmaBufAsImage` adds modifier attributes whenever modifier != INVALID; a patch to
+  skip them for linear (modifier 0) is prepared conceptually but needs a full kwin_wayland build to test.
+Production returned to X11 (`:7` 100 %, CRD hosts ready).
