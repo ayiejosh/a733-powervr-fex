@@ -40,5 +40,9 @@
     "sysbench_1M_1thread_MBps": 10024,
     "sysbench_1M_4thread_MBps": 17746
   },
-  "notes": "mbw -t is a test selector, not thread count; use sysbench memory for bandwidth."
+  "notes": "mbw -t is a test selector, not thread count; use sysbench memory for bandwidth.",
+  "capture": {
+    "x11grab_1280x1024_60fps_wall_s": 5.3,
+    "note": "ffmpeg x11grab paced at 60 fps; capture not a throughput limit"
+  }
 }

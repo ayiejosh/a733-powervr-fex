@@ -1403,3 +1403,11 @@ Python startup (`-c pass`, best of 4-5): native 28 ms, box64 127 ms, binfmt FEX 
 /opt/fex-test/bin/FEXServer did not start/help (still 614 ms), so the startup cost is FEX interpreter
 initialization, not a missing cache server. Box64 wins on startup but fails openssl and crashes on ffmpeg,
 so FEX remains the system binfmt translator. Startup figures added to benchmarks/baseline.json.
+
+## Round 13: X11 capture throughput (2026-12-02 14:50)
+
+- ffmpeg x11grab at 1280x1024/60 for 5 s completes in 5.27-5.40 s wall, i.e. the capture path sustains
+  60 fps; capture is not the throughput limiter for remote/capture workloads on this stack.
+- Did not run tools/drm-capture live: it captures the CRTC framebuffer and writes it back to the X root, so
+  executing it would disturb the desktop.
+- Recorded capture baseline in benchmarks/baseline.json.
