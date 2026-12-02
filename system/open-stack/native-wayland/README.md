@@ -1430,3 +1430,10 @@ so FEX remains the system binfmt translator. Startup figures added to benchmarks
   expose HDR; the Wayland session is not production due to its 30 fps render path).
 - Persisted Wi-Fi power save off via /etc/NetworkManager/conf.d/99-wifi-powersave-off.conf
   (wifi.powersave=2) so latency stays low across reconnects; current link already reports power save off.
+
+## Round 16: GPU module in signed manifest + ABI check (2026-12-02 15:20)
+
+- The open GPU kernel module lives at /lib/modules/$(uname -r)/extra/powervr/powervr.ko and was not covered by
+  the integrity manifest (modinfo -n reports nothing for it). Added it, so a kernel update or tampering that
+  changes the driver binary is now detected (manifest 40 entries).
+- Added a smoke check that the powervr module exists for the running kernel; 22 checks, all PASS.

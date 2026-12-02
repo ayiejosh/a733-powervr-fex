@@ -29,6 +29,7 @@ runuser -u radxa -- env HOME=/home/radxa WINEPREFIX=/home/radxa/wp-test WINEDEBU
 T=$(for z in /sys/class/thermal/thermal_zone*/temp; do cat "$z" 2>/dev/null; done | sort -n | tail -1)
 awk -v t="${T:-0}" 'BEGIN{exit !(t>0 && t<85000)}' && ok "thermals <85C" || no "thermal high ($((T/1000))C)"
 findmnt / -o OPTIONS -n | grep -q noatime && ok "root mounted noatime" || no "root not noatime"
+[ -e "/lib/modules/$(uname -r)/extra/powervr/powervr.ko" ] && ok "powervr module for running kernel" || no "powervr module missing for $(uname -r)"
 sudo /usr/local/sbin/open-stack-integrity.sh verify >/dev/null 2>&1 && ok "integrity manifest" || no "integrity mismatch"
 [ "$(systemctl --failed --no-legend | wc -l)" -eq 0 ] && ok "no failed units" || no "failed units present"
 echo "----"
