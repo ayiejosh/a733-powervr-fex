@@ -1,6 +1,6 @@
-# v0.1.2 draft release notes (pending PR #12 merge)
+# v0.1.2 release notes
 
-Third tagged release - the `trixie` line after PR #12.
+Version 0.1.2 - the `trixie` line after PR #12 and PR #13.
 
 ## Open driver (Mesa) - new in this release
 
@@ -37,6 +37,30 @@ Third tagged release - the `trixie` line after PR #12.
 - **Value verification**: `tools/verify/rttest.c` (pattern -> twiddled/TFBC target -> sampled -> linear
   readback) gives 262144/262144 pixels match; `tools/verify/depthtest.c` gives identical
   `colour=00ff00ff depth=0x40` for native twiddled, native linear and zink.
+
+## Vendor feature unlocks (PR #13)
+
+- **HDR/WCG on the open stack.** A small KWin patch consumes the sunxi `dynamicrange`
+  and `pixelformat` properties (`dynamicrange=2`, RGB888_10BITS). SDR stays 1280x1024
+  at ~59 fps; `open-stack-hdr on` selects 1024x768 HDR/WCG at ~58-60 fps.
+  HDR at 1280x1024 is ~37-39 fps (known limit).
+- **VPU (Cedar) via OpenMAX.** H.264 (150 frames/0.805 s), HEVC, MPEG-2, VP8 and MJPEG
+  decode; H.264 and HEVC encode; hardware transcode ~86 fps; RTP encode path works.
+  `playbin` auto-selects `omxh264dec`; helpers `vpu-play` and `vpu-transcode`.
+- **NPU (VIP9000).** Radxa `npu-runtime` (`vpm_run`, `libVIPhal`, `libNBGlinker`);
+  small net 2.77 ms, resnet50 7.6 ms, yolov5s 25.8 ms per inference; `npu-infer` and
+  `npu-classify` (resnet50 top-5) helpers.
+- **HDMI-CEC.** `/dev/cec0` claims the playback address (`cec-playback.service`); the
+  kernel also exposes `sunxi_cec` as a keyboard input, so TV remote keys reach the
+  desktop.
+- **zram recompression.** Out-of-tree `zram.ko` with `MULTI_COMP`/`WRITEBACK`/
+  `TRACE_ENTRY_ACTIME`; lz4 primary + zstd secondary, verified 25.5 MB -> 18.2 MB
+  after recompression.
+- **mpv fixed.** The bad `/usr/local/lib/libvulkan.so.1` vendor loader was removed;
+  mpv starts and zink remains ~59.8 fps. mpv still has no VPU path.
+
+Not available on this stack: hardware AV1/VP9, camera/ISP (no device-tree sensor),
+VPU integration in Chromium/mpv/CRD, and NPU detection post-processing.
 
 ## Still open
 
