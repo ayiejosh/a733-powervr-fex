@@ -1725,3 +1725,9 @@ vendor loader 1.3.280 without Wayland entrypoints. Moved it to /home/radxa/mesa-
 ldconfig; mpv v0.40 starts and zink GL still measured 59.8 fps. mpv's Vulkan hwdec still fails (PowerVR has no
 VK_KHR_video_decode_queue); VPU decode remains via GStreamer/OMX.
 NPU resnet50 real model: 224x224x3 input, inference 7607us, ret=0.
+
+## VPU playback helper (2026-12-03 02:50)
+
+Added /usr/local/bin/vpu-play FILE: gst-launch playbin with waylandsink; GST_DEBUG shows it selects
+omxh264dec (Cedar VPU). The cedarc/OMX "ERROR" lines about port format/DBG log level are benign vendor-library
+warnings; playbin returns success. This makes arbitrary H.264 playback use the VPU from the CLI.

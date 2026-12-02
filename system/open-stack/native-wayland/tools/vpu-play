@@ -1,0 +1,4 @@
+#!/bin/sh
+# Plays a video through the Cedar VPU using GStreamer's hardware decoder.
+[ "$#" -eq 1 ] || { echo "usage: vpu-play video.h264" >&2; exit 2; }
+exec gst-launch-1.0 -q playbin uri="file://$1" video-sink=waylandsink
