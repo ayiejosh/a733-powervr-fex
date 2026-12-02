@@ -1702,3 +1702,10 @@ Hardware transcode pipeline (omxh264dec ! omxh264videoenc): 150 frames 1280x1024
 valid h264 output, CPU ~0.25s user/0.39s sys. Playbin chooses omxh264dec automatically.
 NPU vpm_run small network: profile inference 2772-2776us per run (~360/s), ret=0, repeated over 100 loops.
 Remaining: yolov5s real-model input preprocessing/benchmark; app integration (Chromium/mpv); camera device.
+
+## NPU real model: yolov5s (2026-12-03 02:36)
+
+Ran /home/radxa/ai-sdk/examples/yolov5/model/v3/yolov5.nb via vpm_run with dog_640_640.jpg raw RGB input:
+input 640x640x3 NHWC quant uint8, profile inference 25809-25848us (~25.8ms, ~39 inferences/s), ret=0.
+Small network (vpm_run operator v3) was 2.77ms. NPU is usable through the installed npu-runtime; the AI SDK
+example itself needs OpenCV/viplite headers not installed, so vpm_run is the simplest driver.
