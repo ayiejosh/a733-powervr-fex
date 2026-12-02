@@ -1609,3 +1609,9 @@ powervr-pm-on.service set power/control=on before KWin, but a compositor restart
 glmark2-wayland 52 (same as wedged). The open-driver wedging is not prevented by merely keeping the GPU
 powered; the reported fix is a kernel drm/imagination recovery backport. Service removed; GPU PM back to
 auto. A cold power cycle remains the only known reset for the current stuck state.
+
+## Negative result: no QPainter fallback in KWin Wayland (2026-12-03 00:10)
+
+Setting KWIN_COMPOSE=Q via the session script did not switch KWin: supportInformation still reports
+OpenGL/zink and glmark 50. KWin Wayland in this build has no usable QPainter compositing fallback, so the
+present-stall can't be bypassed through software compositing. Session script restored; test drop-in removed.
