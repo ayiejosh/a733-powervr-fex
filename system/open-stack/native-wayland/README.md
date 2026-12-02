@@ -1683,3 +1683,15 @@ Measured with HDR+WCG: 1024x768 gives 58.2-60.1 fps (glxgears), 800x600 59.8; 12
 open-stack-hdr now switches HDR to 1024x768 and SDR back to 1280x1024, keeping the desktop at 60 for both
 modes (HDR at a lower native mode). HDR remains opt-in; 60 fps HDR at 1280 is not achievable with the
 current HDR color path.
+
+## Vendor feature unlock: VPU and NPU (2026-12-03 02:30)
+
+VPU: /dev/cedar_dev, /dev/cedar_dev_ve2 and sunxi_ve are present. GStreamer playbin automatically selects
+omxh264dec. Measured H.264 decode 150 frames in 0.805s (~187fps, CPU ~0.17s user), H.264 encode 150x720p in
+1.28s (~117fps, valid output), HEVC decode works with one fbm-buffer warning. So the VPU is already usable
+and integrated for GStreamer apps; Chromium/mpv do not use OMX.
+NPU: installed Radxa package npu-runtime 2.0.3 -> /usr/bin/vpm_run, libVIPhal.so, libNBGlinker.so.
+vpm_run a small network from ai-sdk examples: prepare 601us, inference 2756us, ret=0. Models incl.
+yolov5s.nb/yolact.nb exist under /home/radxa/ai-sdk. /dev/vipcore present. vpm_run shipped mode 744 and
+needed chmod 755 to execute.
+Camera: task-a733-camera/libawispapi installed but no /dev/video*/media device yet.
