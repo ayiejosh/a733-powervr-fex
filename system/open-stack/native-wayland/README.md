@@ -1563,3 +1563,5 @@ immediately, no cold boot. Toggling back to auto + 70 s idle (runtime_status=sus
 the runtime-PM transition. Workaround persisted via udev rule 60-powervr-pm.rules (power/control=on);
 this keeps the GPU awake (power cost) but removes the stall.
 HDR with the fix holds ~35 fps fullscreen 1280x1024 vs 59 SDR; HDR remains opt-in via open-stack-hdr.
+Post-fix measurements (GPU PM on, patched KWin): SDR 59.3 fps at 1000x800; HDR 51.1 fps at 1000x800
+and 35.3 fps fullscreen 1280x1024. HDR is opt-in; SDR remains ~60.
