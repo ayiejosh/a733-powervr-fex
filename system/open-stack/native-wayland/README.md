@@ -1780,3 +1780,11 @@ RuntimeWatchdogSec config could not claim it, reverted. RTC wakealarm accepts "+
 epoch (now cleared), so scheduled wake works. DRM card0-Writeback-1 connector exists (capture/streaming
 candidate) but no writeback userspace/status was exposed. pwmfan hwmon exists but fan1_input/pwm1 attributes
 were empty. Remaining item 8 blockers: drm/imagination recovery needs kernel source; HDR 1280 stays 37-39fps.
+
+## Scan round: writeback/HDMI audio/X11 capture (2026-12-03 03:20)
+
+modetest supports writeback dump (-o) only with -a atomic; a bare atomic dump returned 0 without a file, so a
+writeback connector/CRB configuration is still needed (KWin holds master). HDMI audio is present as ALSA
+card 1 (allwinner-hdmi). X11 screen capture with ximagesrc -> omxh264videoenc ends immediately with an empty
+file (Wayland root not exposed to Xwayland), so it is not a viable streaming capture path. Item 8 remains
+blocked on kernel source and HDR 1280 remains 37-39fps.
