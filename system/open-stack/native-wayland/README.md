@@ -1695,3 +1695,10 @@ vpm_run a small network from ai-sdk examples: prepare 601us, inference 2756us, r
 yolov5s.nb/yolact.nb exist under /home/radxa/ai-sdk. /dev/vipcore present. vpm_run shipped mode 744 and
 needed chmod 755 to execute.
 Camera: task-a733-camera/libawispapi installed but no /dev/video*/media device yet.
+
+## VPU end-to-end + NPU throughput (2026-12-03 02:32)
+
+Hardware transcode pipeline (omxh264dec ! omxh264videoenc): 150 frames 1280x1024 in 1.749s (~86fps),
+valid h264 output, CPU ~0.25s user/0.39s sys. Playbin chooses omxh264dec automatically.
+NPU vpm_run small network: profile inference 2772-2776us per run (~360/s), ret=0, repeated over 100 loops.
+Remaining: yolov5s real-model input preprocessing/benchmark; app integration (Chromium/mpv); camera device.
