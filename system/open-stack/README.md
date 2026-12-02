@@ -3,6 +3,12 @@
 The open stack (open `powervr` kernel driver + the Mesa in `../../mesa/`) is installed next to the
 vendor stack, in its own prefix, and switched on only while the open kernel driver is bound.
 
+**Status 2026-11-04:** the board still boots the vendor driver; the open stack is switched to by hand
+(`open-driver-perf/tools/verify/switch-safe.sh open`) and `mesa-open-boot-check.service` turns these
+libraries off again at boot. PR #13 (`open-driver-perf/PR13-OBJECTIVES.md`) makes an open-stack
+Plasma Wayland boot the default with an automatic vendor fallback; after that change the notes below
+apply at every boot.
+
 Why system configuration and not environment variables: `kwin_wayland` has file capabilities
 (`cap_sys_nice`), so it runs in secure mode. The dynamic linker then ignores `LD_LIBRARY_PATH` and the
 Vulkan loader ignores `VK_ICD_FILENAMES`, and kwin would load the vendor `libgbm`/`libEGL` from
@@ -27,6 +33,25 @@ dumb buffers are scanned out. No Mesa change is needed for that. The vendor X11 
 `MESA_LOADER_DRIVER_OVERRIDE=zink` must not reach that session (GBM on `card0` fails with it).
 
 ## Install
+
+### Boot health check, stage 0 (PR13 objective 1, log-only)
+
+`open-health-check.service` runs once after the display manager, checks the open stack in a fixed
+order (DRM/module precheck first, then GL/EGL), logs everything to the journal and
+`/var/log/open-stack/health.log`, and records `/var/lib/open-stack-health/state`
+(`open-success`/`open-failed`/`vendor-fallback`; a vendor boot is not a failed open boot). Stage 0
+does not reboot, switch drivers or enable/disable the open libraries; it is harmless on the vendor
+desktop (records `vendor-fallback`). Test mode: `OPEN_HEALTH_TEST_FAIL=driver|gl` only logs/marks.
+Manual reset: `sudo /usr/local/sbin/open-health-check.sh --reset` (status with `--status`).
+
+```sh
+sudo install -m 755 open-health-check.sh /usr/local/sbin/
+sudo install -m 644 open-health-check.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable open-health-check
+# revert: sudo systemctl disable --now open-health-check; sudo rm -f\
+#   /etc/systemd/system/open-health-check.service /usr/local/sbin/open-health-check.sh;\
+#   sudo rm -rf /var/lib/open-stack-health /var/log/open-stack
+```
 
 ```sh
 # Mesa from the PR #12 tree, in its own prefix (glvnd off: it ships its own libEGL/libgbm)

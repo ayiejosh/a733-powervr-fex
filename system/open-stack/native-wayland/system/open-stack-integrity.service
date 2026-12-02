@@ -1,0 +1,5 @@
+[Unit]
+Description=Verify signed open-stack integrity manifest
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/open-stack-integrity.sh verify

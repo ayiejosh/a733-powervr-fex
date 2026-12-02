@@ -1,0 +1,9 @@
+[Unit]
+Description=Claim HDMI-CEC playback logical address
+After=display-manager.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/cec-playback
+[Install]
+WantedBy=multi-user.target

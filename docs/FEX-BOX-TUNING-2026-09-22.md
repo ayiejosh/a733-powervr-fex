@@ -806,7 +806,7 @@ execution — not binary loading, not page work, not fonts, not I/O.** Process t
 launch: browser 142% CPU, network utility process 20–30%, two crashpad handlers ~2%,
 iowait ~0%. There is no stuck child being waited on; it is CPU-bound in emulated guest
 code (user:kernel ≈ 90:10). Ambient load on this board accounts for 26–27% of system CPU
-during a launch — syncthing, tailscaled, cloudflared, plus a permanently running FEX'd
+during a launch — syncthing, tailscaled, a tunnel service, plus a permanently running FEX'd
 guest desktop (`chrome-remote-desktop-host`, at-spi, dbus).
 
 ### 14.5 Levers tested and rejected

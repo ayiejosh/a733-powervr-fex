@@ -1,9 +1,10 @@
 # GLES parity roadmap: match and beat the vendor driver (2026-10-29)
 
 Target: feature and performance parity with IMG's shipping **GLES 3.2 build 24.2@6603887**, then beat it.
-Measured state 2026-10-30 03:26-04:01, re-run after the 03:08 reboot (identical harness): native
-**805/806**, zink **775/772**, vendor **1218/1203** - unchanged within noise from round-82. Earlier
-round-82 numbers (2026-10-29 23:28-00:02): native **810/807**, zink **776/774**, vendor **1216/1199** - the native driver now beats zink
+Measured state 2026-11-02 (bench31, three stacks, one session): native **833/831**, zink
+**781/781**, vendor **1211/1199**. The 2026-10-30 run was native 805/806, zink 775/772, vendor
+1218/1203; round-82 numbers (2026-10-29 23:28-00:02) were native **810/807**, zink **776/774**,
+vendor **1216/1199** - the native driver beats zink
 (1.10x on summed per-scene FPS) and reaches 0.71x of vendor (was 0.57x before the MRT/instancing/
 sRGB/cube-map rounds). Per-scene gaps vs vendor are listed in round-82 notes: refract 0.49, terrain
 0.51, shadow 0.57, shading 0.58, ideas 0.61, bump 0.64, effect2d 0.67, jellyfish 0.75, build 0.82,
@@ -100,8 +101,9 @@ GL versions today (probe `open-perf/glinfo`):
 Board between tests: vendor + desktop + original firmware (`tools/verify/switch-safe.sh`). Never start GL
 harnesses while vendor is bound (caused a watchdog reset). Every feature needs its own gltri (or new test)
 mode comparing against zink checksums, plus the existing full gltri gate and 0 MMU faults before pushing.
-Patch series continues at the next number in `mesa/open-driver-series/` (currently ends at 0399;
-the next patch is 0400).
+Patch series continues at the next number in `mesa/open-driver-series/` (currently ends at 0400;
+the next patch is 0401). Kernel patches continue in `kernel/powervr-backport/` (currently ends at
+0007; the next patch is 0008).
 
 ### MRT design notes (recon 2026-10-29; implemented as patch 0332 - see round-73 notes for the
 `nir_lower_blend` colormask trap that ate attachment 1's store)

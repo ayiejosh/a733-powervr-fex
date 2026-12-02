@@ -1,0 +1,5 @@
+#!/bin/sh
+# Transcodes H.264 through the Cedar VPU: hardware decode + hardware encode.
+[ "$#" -eq 2 ] || { echo "usage: vpu-transcode input.h264 output.h264" >&2; exit 2; }
+exec gst-launch-1.0 -q filesrc location="$1" ! h264parse ! omxh264dec \
+  ! omxh264videoenc ! h264parse ! filesink location="$2"

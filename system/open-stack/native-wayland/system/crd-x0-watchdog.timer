@@ -1,0 +1,8 @@
+[Unit]
+Description=Periodic CRD :0 auth watchdog
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=30s
+AccuracySec=5s
+[Install]
+WantedBy=timers.target

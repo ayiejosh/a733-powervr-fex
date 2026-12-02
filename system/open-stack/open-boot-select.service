@@ -1,0 +1,14 @@
+[Unit]
+Description=Open-stack GPU driver selection for this boot (PR13 obj1 stage1)
+After=systemd-modules-load.service local-fs.target pvrsrvkm-load.service gpu-fw-guard.service
+Before=display-manager.service
+Wants=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/open-boot-select.sh
+RemainAfterExit=yes
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target

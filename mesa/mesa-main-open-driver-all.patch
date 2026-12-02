@@ -56,7 +56,7 @@ index c70574a5..31c12ae6 100644
 +VK_KHR_maintenance11 on panvk
 +VK_EXT_transform_feedback on pvr
 diff --git a/include/drm-uapi/pvr_drm.h b/include/drm-uapi/pvr_drm.h
-index ccf6c211..cd4724da 100644
+index ccf6c211..4c3127ff 100644
 --- a/include/drm-uapi/pvr_drm.h
 +++ b/include/drm-uapi/pvr_drm.h
 @@ -536,10 +536,21 @@ struct drm_pvr_ioctl_dev_query_args {
@@ -83,6 +83,24 @@ index ccf6c211..cd4724da 100644
  
  /**
   * struct drm_pvr_ioctl_create_bo_args - Arguments for %DRM_IOCTL_PVR_CREATE_BO
+@@ -1210,6 +1221,17 @@ enum drm_pvr_job_type {
+ 
+ 	/** @DRM_PVR_JOB_TYPE_TRANSFER_FRAG: Job type is a fragment transfer. */
+ 	DRM_PVR_JOB_TYPE_TRANSFER_FRAG,
++
++	/**
++	 * @DRM_PVR_JOB_TYPE_TIMESTAMP: Job writes a GPU timestamp.
++	 *
++	 * Submitted on a compute context; the command stream is two little-endian
++	 * 64-bit device virtual addresses ({u64 timestamp_addr; u64 avail_addr})
++	 * mapped in the context's VM context. The firmware writes the timestamp at
++	 * @timestamp_addr (8 bytes, 8-byte aligned) and the availability flag at
++	 * @avail_addr (4 bytes, 4-byte aligned).
++	 */
++	DRM_PVR_JOB_TYPE_TIMESTAMP,
+ };
+ 
+ /**
 diff --git a/meson.build b/meson.build
 index 09f673ef..5bcfcb56 100644
 --- a/meson.build
@@ -23114,7 +23132,7 @@ index cca59f85..14a962d2 100644
     hdr=(I_IGRP_HDR_BITWISE, [
        ('opcnt', ['p0', 'p2']),
 diff --git a/src/imagination/pco/pco_nir.c b/src/imagination/pco/pco_nir.c
-index 2ef81062..01576acf 100644
+index 2ef81062..2b119203 100644
 --- a/src/imagination/pco/pco_nir.c
 +++ b/src/imagination/pco/pco_nir.c
 @@ -12,8 +12,10 @@
@@ -23143,7 +23161,7 @@ index 2ef81062..01576acf 100644
     .lower_flrp32 = true,
     .lower_fminmax_signed_zero = true,
     .lower_fmod = true,
-@@ -68,14 +74,17 @@ static const nir_shader_compiler_options nir_options = {
+@@ -68,17 +74,20 @@ static const nir_shader_compiler_options nir_options = {
  
     .lower_int64_options = ~0U,
     .lower_pack_64_2x32 = true,
@@ -23163,7 +23181,11 @@ index 2ef81062..01576acf 100644
 +   .max_unroll_iterations = 128,
     .max_samples = 4,
  
-    .io_options = nir_io_vectorizer_ignores_types,
+-   .io_options = nir_io_vectorizer_ignores_types,
++   .io_options = nir_io_vectorizer_ignores_types | nir_io_use_frag_result_dual_src_blend,
+ };
+ 
+ /**
 @@ -286,12 +295,31 @@ static void gather_fs_data(nir_shader *nir, pco_data *data)
     }
  
@@ -27799,7 +27821,7 @@ index 0b58cbab..a426901a 100644
           default:
              break;
 diff --git a/src/imagination/vulkan/pvr_arch_cmd_buffer.c b/src/imagination/vulkan/pvr_arch_cmd_buffer.c
-index f21b3202..a7c8e087 100644
+index f21b3202..41e872e6 100644
 --- a/src/imagination/vulkan/pvr_arch_cmd_buffer.c
 +++ b/src/imagination/vulkan/pvr_arch_cmd_buffer.c
 @@ -21,6 +21,7 @@
@@ -27858,7 +27880,17 @@ index f21b3202..a7c8e087 100644
  static void pvr_cmd_buffer_free_sub_cmd(struct pvr_cmd_buffer *cmd_buffer,
                                          struct pvr_sub_cmd *sub_cmd)
  {
-@@ -238,6 +265,9 @@ static void pvr_cmd_buffer_destroy(struct vk_command_buffer *vk_cmd_buffer)
+@@ -165,6 +192,9 @@ static void pvr_cmd_buffer_free_sub_cmd(struct pvr_cmd_buffer *cmd_buffer,
+          }
+          break;
+ 
++      case PVR_SUB_CMD_TYPE_TIMESTAMP:
++         break;
++
+       case PVR_SUB_CMD_TYPE_EVENT:
+          if (sub_cmd->event.type == PVR_EVENT_TYPE_WAIT)
+             vk_free(&cmd_buffer->vk.pool->alloc, sub_cmd->event.wait.events);
+@@ -238,6 +268,9 @@ static void pvr_cmd_buffer_destroy(struct vk_command_buffer *vk_cmd_buffer)
     struct pvr_cmd_buffer *cmd_buffer =
        container_of(vk_cmd_buffer, struct pvr_cmd_buffer, vk);
  
@@ -27868,7 +27900,7 @@ index f21b3202..a7c8e087 100644
     pvr_cmd_buffer_free_resources(cmd_buffer);
     vk_command_buffer_finish(&cmd_buffer->vk);
     vk_free(&cmd_buffer->vk.pool->alloc, cmd_buffer);
-@@ -272,6 +302,9 @@ static VkResult pvr_cmd_buffer_create(struct pvr_device *device,
+@@ -272,6 +305,9 @@ static VkResult pvr_cmd_buffer_create(struct pvr_device *device,
  
     cmd_buffer->device = device;
  
@@ -27878,7 +27910,21 @@ index f21b3202..a7c8e087 100644
     cmd_buffer->depth_bias_array = UTIL_DYNARRAY_INIT;
     cmd_buffer->scissor_array = UTIL_DYNARRAY_INIT;
     cmd_buffer->deferred_csb_commands = UTIL_DYNARRAY_INIT;
-@@ -401,23 +434,40 @@ err_free_depth_bias_bo:
+@@ -341,6 +377,13 @@ static void pvr_cmd_buffer_update_barriers(struct pvr_cmd_buffer *cmd_buffer,
+       barriers = PVR_PIPELINE_STAGE_TRANSFER_BIT;
+       break;
+ 
++   case PVR_SUB_CMD_TYPE_TIMESTAMP:
++      /* Ordering for timestamps comes from the explicit query-stage barriers the
++       * command recording emits; nothing extra is needed here.
++       */
++      barriers = 0;
++      break;
++
+    case PVR_SUB_CMD_TYPE_EVENT:
+       barriers = 0;
+       break;
+@@ -401,23 +444,40 @@ err_free_depth_bias_bo:
  
  static VkResult
  pvr_cmd_buffer_emit_ppp_state(const struct pvr_cmd_buffer *const cmd_buffer,
@@ -27925,7 +27971,7 @@ index f21b3202..a7c8e087 100644
     }
  
     pvr_csb_clear_relocation_mark(csb);
-@@ -558,7 +608,6 @@ static VkResult pvr_sub_cmd_gfx_per_job_fragment_programs_create_and_upload(
+@@ -558,7 +618,6 @@ static VkResult pvr_sub_cmd_gfx_per_job_fragment_programs_create_and_upload(
     };
     uint32_t *staging_buffer;
     uint32_t usc_temp_count;
@@ -27933,7 +27979,7 @@ index f21b3202..a7c8e087 100644
     VkResult result;
  
     bool has_tile_buffers = false;
-@@ -582,17 +631,86 @@ static VkResult pvr_sub_cmd_gfx_per_job_fragment_programs_create_and_upload(
+@@ -582,17 +641,86 @@ static VkResult pvr_sub_cmd_gfx_per_job_fragment_programs_create_and_upload(
           props.msaa_samples = 1;
     }
  
@@ -28029,7 +28075,7 @@ index f21b3202..a7c8e087 100644
  
     if (result != VK_SUCCESS)
        return result;
-@@ -652,7 +770,7 @@ static VkResult pvr_sub_cmd_gfx_build_terminate_ctrl_stream(
+@@ -652,7 +780,7 @@ static VkResult pvr_sub_cmd_gfx_build_terminate_ctrl_stream(
  
     pvr_csb_init(device, PVR_CMD_STREAM_TYPE_GRAPHICS, &csb);
  
@@ -28038,7 +28084,7 @@ index f21b3202..a7c8e087 100644
     if (result != VK_SUCCESS)
        goto err_csb_finish;
  
-@@ -1151,7 +1269,7 @@ static void pvr_setup_pbe_state(
+@@ -1151,7 +1279,7 @@ static void pvr_setup_pbe_state(
      * level?
      */
     surface_params.addr = PVR_DEV_ADDR_OFFSET(
@@ -28047,7 +28093,7 @@ index f21b3202..a7c8e087 100644
        plane->layer_size * view_index +
           plane->mip_levels[iview->vk.base_mip_level].offset);
  
-@@ -1168,6 +1286,7 @@ static void pvr_setup_pbe_state(
+@@ -1168,6 +1296,7 @@ static void pvr_setup_pbe_state(
     surface_params.height = iview->vk.extent.height;
     surface_params.z_only_render = false;
     surface_params.down_scale = down_scale;
@@ -28055,7 +28101,7 @@ index f21b3202..a7c8e087 100644
  
     /* Setup render parameters. */
  
-@@ -1217,6 +1336,18 @@ static void pvr_setup_pbe_state(
+@@ -1217,6 +1346,18 @@ static void pvr_setup_pbe_state(
  
  #undef PVR_DEC_IF_NOT_ZERO
  
@@ -28074,7 +28120,7 @@ index f21b3202..a7c8e087 100644
     render_params.slice = iview->vk.storage.z_slice_offset;
  
     render_params.mrt_index = mrt_index;
-@@ -1589,6 +1720,134 @@ pvr_is_render_area_tile_aligned(const struct pvr_cmd_buffer *cmd_buffer,
+@@ -1589,6 +1730,134 @@ pvr_is_render_area_tile_aligned(const struct pvr_cmd_buffer *cmd_buffer,
            render_area->extent.width == iview->vk.extent.width;
  }
  
@@ -28209,7 +28255,7 @@ index f21b3202..a7c8e087 100644
  static VkResult pvr_render_targets_dataset_init(
     struct pvr_device *device,
     struct pvr_render_state *rstate,
-@@ -1714,22 +1973,30 @@ static VkResult pvr_sub_cmd_gfx_job_init(const struct pvr_device_info *dev_info,
+@@ -1714,22 +1983,30 @@ static VkResult pvr_sub_cmd_gfx_job_init(const struct pvr_device_info *dev_info,
        /* Configure the job view state for a barrier load */
        assert(!job->view_state.view_index);
        job->view_state.force_pds_bgnd_reg_values_zero = true;
@@ -28253,7 +28299,7 @@ index f21b3202..a7c8e087 100644
     }
  
     if (!hw_render->requires_frag_pr) {
-@@ -2381,6 +2648,49 @@ err_csb_finish:
+@@ -2381,6 +2658,49 @@ err_csb_finish:
     return result;
  }
  
@@ -28303,7 +28349,7 @@ index f21b3202..a7c8e087 100644
  VkResult pvr_arch_cmd_buffer_end_sub_cmd(struct pvr_cmd_buffer *cmd_buffer)
  {
     struct pvr_cmd_buffer_state *state = &cmd_buffer->state;
-@@ -2451,6 +2761,8 @@ VkResult pvr_arch_cmd_buffer_end_sub_cmd(struct pvr_cmd_buffer *cmd_buffer)
+@@ -2451,6 +2771,8 @@ VkResult pvr_arch_cmd_buffer_end_sub_cmd(struct pvr_cmd_buffer *cmd_buffer)
  
        /* TODO: Check if the sub_cmd can be skipped based on
         * sub_cmd->gfx.empty_cmd flag and if dynamic rendering isn't enabled.
@@ -28312,7 +28358,7 @@ index f21b3202..a7c8e087 100644
         */
  
        /* TODO: Set the state in the functions called with the command buffer
-@@ -2462,7 +2774,8 @@ VkResult pvr_arch_cmd_buffer_end_sub_cmd(struct pvr_cmd_buffer *cmd_buffer)
+@@ -2462,7 +2784,8 @@ VkResult pvr_arch_cmd_buffer_end_sub_cmd(struct pvr_cmd_buffer *cmd_buffer)
           return pvr_cmd_buffer_set_error_unwarned(cmd_buffer, result);
  
        result = pvr_cmd_buffer_emit_ppp_state(cmd_buffer,
@@ -28322,7 +28368,7 @@ index f21b3202..a7c8e087 100644
        if (result != VK_SUCCESS)
           return pvr_cmd_buffer_set_error_unwarned(cmd_buffer, result);
  
-@@ -2480,11 +2793,15 @@ VkResult pvr_arch_cmd_buffer_end_sub_cmd(struct pvr_cmd_buffer *cmd_buffer)
+@@ -2480,11 +2803,15 @@ VkResult pvr_arch_cmd_buffer_end_sub_cmd(struct pvr_cmd_buffer *cmd_buffer)
              return pvr_cmd_buffer_set_error_unwarned(cmd_buffer, result);
        }
  
@@ -28343,7 +28389,17 @@ index f21b3202..a7c8e087 100644
  
        if (pvr_sub_cmd_gfx_requires_split_submit(gfx_sub_cmd)) {
           result = pvr_sub_cmd_gfx_build_terminate_ctrl_stream(device,
-@@ -2575,7 +2892,11 @@ VkResult pvr_arch_cmd_buffer_end_sub_cmd(struct pvr_cmd_buffer *cmd_buffer)
+@@ -2516,6 +2843,9 @@ VkResult pvr_arch_cmd_buffer_end_sub_cmd(struct pvr_cmd_buffer *cmd_buffer)
+    case PVR_SUB_CMD_TYPE_TRANSFER:
+       break;
+ 
++   case PVR_SUB_CMD_TYPE_TIMESTAMP:
++      break;
++
+    case PVR_SUB_CMD_TYPE_EVENT:
+       break;
+ 
+@@ -2575,7 +2905,11 @@ VkResult pvr_arch_cmd_buffer_end_sub_cmd(struct pvr_cmd_buffer *cmd_buffer)
        cmd_buffer->state.current_sub_cmd->event = (struct pvr_sub_cmd_event){
           .type = PVR_EVENT_TYPE_BARRIER,
           .barrier = {
@@ -28356,7 +28412,7 @@ index f21b3202..a7c8e087 100644
              .wait_at_stage_mask = PVR_PIPELINE_STAGE_QUERY_BIT,
           },
        };
-@@ -2671,6 +2992,22 @@ pvr_render_pass_info_get_view_mask(const struct pvr_render_pass_info *rp_info)
+@@ -2671,6 +3005,22 @@ pvr_render_pass_info_get_view_mask(const struct pvr_render_pass_info *rp_info)
     return hw_render->view_mask;
  }
  
@@ -28379,7 +28435,7 @@ index f21b3202..a7c8e087 100644
  VkResult pvr_arch_cmd_buffer_start_sub_cmd(struct pvr_cmd_buffer *cmd_buffer,
                                             enum pvr_sub_cmd_type type)
  {
-@@ -2683,6 +3020,16 @@ VkResult pvr_arch_cmd_buffer_start_sub_cmd(struct pvr_cmd_buffer *cmd_buffer,
+@@ -2683,6 +3033,16 @@ VkResult pvr_arch_cmd_buffer_start_sub_cmd(struct pvr_cmd_buffer *cmd_buffer,
     if (vk_command_buffer_has_error(&cmd_buffer->vk))
        return vk_command_buffer_get_record_result(&cmd_buffer->vk);
  
@@ -28396,7 +28452,7 @@ index f21b3202..a7c8e087 100644
     pvr_cmd_buffer_update_barriers(cmd_buffer, type);
  
     /* TODO: Add proper support for joining consecutive event sub_cmd? */
-@@ -2722,29 +3069,40 @@ VkResult pvr_arch_cmd_buffer_start_sub_cmd(struct pvr_cmd_buffer *cmd_buffer,
+@@ -2722,29 +3082,40 @@ VkResult pvr_arch_cmd_buffer_start_sub_cmd(struct pvr_cmd_buffer *cmd_buffer,
                                 1);
        sub_cmd->gfx.rstate = state->render_pass_info.rstate;
        sub_cmd->gfx.empty_cmd = true;
@@ -28456,7 +28512,17 @@ index f21b3202..a7c8e087 100644
  
        pvr_arch_reset_graphics_dirty_state(cmd_buffer, true);
  
-@@ -2990,6 +3348,14 @@ void PVR_PER_ARCH(CmdBindDescriptorSets2KHR)(
+@@ -2774,6 +3145,9 @@ VkResult pvr_arch_cmd_buffer_start_sub_cmd(struct pvr_cmd_buffer *cmd_buffer,
+       list_inithead(sub_cmd->transfer.transfer_cmds);
+       break;
+ 
++   case PVR_SUB_CMD_TYPE_TIMESTAMP:
++      break;
++
+    case PVR_SUB_CMD_TYPE_EVENT:
+       break;
+ 
+@@ -2990,6 +3364,14 @@ void PVR_PER_ARCH(CmdBindDescriptorSets2KHR)(
                       pBindDescriptorSetsInfo->pDescriptorSets[u]);
        unsigned desc_set = u + pBindDescriptorSetsInfo->firstSet;
  
@@ -28471,7 +28537,7 @@ index f21b3202..a7c8e087 100644
        const struct pvr_descriptor_set_layout *set_layout =
           vk_to_pvr_descriptor_set_layout(
              pipeline_layout->set_layouts[desc_set]);
-@@ -3040,7 +3406,17 @@ void PVR_PER_ARCH(CmdBindVertexBuffers2)(VkCommandBuffer commandBuffer,
+@@ -3040,7 +3422,17 @@ void PVR_PER_ARCH(CmdBindVertexBuffers2)(VkCommandBuffer commandBuffer,
  
     PVR_CHECK_COMMAND_BUFFER_BUILDING_STATE(cmd_buffer);
  
@@ -28490,7 +28556,7 @@ index f21b3202..a7c8e087 100644
        VK_FROM_HANDLE(pvr_buffer, buffer, pBuffers[i]);
        const uint64_t size = pSizes ? pSizes[i] : VK_WHOLE_SIZE;
  
-@@ -3054,7 +3430,7 @@ void PVR_PER_ARCH(CmdBindVertexBuffers2)(VkCommandBuffer commandBuffer,
+@@ -3054,7 +3446,7 @@ void PVR_PER_ARCH(CmdBindVertexBuffers2)(VkCommandBuffer commandBuffer,
     if (pStrides != NULL) {
        vk_cmd_set_vertex_binding_strides(&cmd_buffer->vk,
                                          firstBinding,
@@ -28499,7 +28565,7 @@ index f21b3202..a7c8e087 100644
                                          pStrides);
     }
  
-@@ -3429,17 +3805,12 @@ pvr_perform_start_of_render_clears(struct pvr_cmd_buffer *cmd_buffer,
+@@ -3429,17 +3821,12 @@ pvr_perform_start_of_render_clears(struct pvr_cmd_buffer *cmd_buffer,
                                                     resume_render);
     }
  
@@ -28520,7 +28586,7 @@ index f21b3202..a7c8e087 100644
  
     if (hw_render->ds_attach_idx != VK_ATTACHMENT_UNUSED) {
        uint32_t ds_index_list = 0;
-@@ -3471,18 +3842,9 @@ static bool pvr_loadops_contain_clear(struct pvr_renderpass_hwsetup *hw_setup)
+@@ -3471,18 +3858,9 @@ static bool pvr_loadops_contain_clear(struct pvr_renderpass_hwsetup *hw_setup)
  {
     for (uint32_t i = 0; i < hw_setup->render_count; i++) {
        struct pvr_renderpass_hwsetup_render *hw_render = &hw_setup->renders[i];
@@ -28542,7 +28608,7 @@ index f21b3202..a7c8e087 100644
        }
        if (hw_render->depth_init == VK_ATTACHMENT_LOAD_OP_CLEAR ||
            hw_render->stencil_init == VK_ATTACHMENT_LOAD_OP_CLEAR) {
-@@ -3941,6 +4303,30 @@ pvr_resolve_unemitted_resolve_attachments(struct pvr_cmd_buffer *cmd_buffer,
+@@ -3941,6 +4319,30 @@ pvr_resolve_unemitted_resolve_attachments(struct pvr_cmd_buffer *cmd_buffer,
     return pvr_arch_cmd_buffer_end_sub_cmd(cmd_buffer);
  }
  
@@ -28573,7 +28639,7 @@ index f21b3202..a7c8e087 100644
  void PVR_PER_ARCH(CmdBeginRenderPass2)(
     VkCommandBuffer commandBuffer,
     const VkRenderPassBeginInfo *pRenderPassBeginInfo,
-@@ -3957,6 +4343,11 @@ void PVR_PER_ARCH(CmdBeginRenderPass2)(
+@@ -3957,6 +4359,11 @@ void PVR_PER_ARCH(CmdBeginRenderPass2)(
  
     PVR_CHECK_COMMAND_BUFFER_BUILDING_STATE(cmd_buffer);
  
@@ -28585,7 +28651,7 @@ index f21b3202..a7c8e087 100644
     assert(!state->render_pass_info.pass);
     assert(cmd_buffer->vk.level == VK_COMMAND_BUFFER_LEVEL_PRIMARY);
  
-@@ -3994,6 +4385,12 @@ void PVR_PER_ARCH(CmdBeginRenderPass2)(
+@@ -3994,6 +4401,12 @@ void PVR_PER_ARCH(CmdBeginRenderPass2)(
     assert(pass->subpasses[0].pipeline_bind_point ==
            VK_PIPELINE_BIND_POINT_GRAPHICS);
  
@@ -28598,7 +28664,7 @@ index f21b3202..a7c8e087 100644
     result =
        pvr_arch_cmd_buffer_start_sub_cmd(cmd_buffer, PVR_SUB_CMD_TYPE_GRAPHICS);
     if (result != VK_SUCCESS)
-@@ -4004,12 +4401,18 @@ void PVR_PER_ARCH(CmdBeginRenderPass2)(
+@@ -4004,12 +4417,18 @@ void PVR_PER_ARCH(CmdBeginRenderPass2)(
      */
     hw_subpass = pvr_arch_get_hw_subpass(pass, 0);
     if (hw_subpass->load_op) {
@@ -28618,7 +28684,7 @@ index f21b3202..a7c8e087 100644
     }
  
     pvr_perform_start_of_render_clears(cmd_buffer, false);
-@@ -4082,6 +4485,17 @@ static VkResult pvr_dynamic_rendering_output_attachments_setup(
+@@ -4082,6 +4501,17 @@ static VkResult pvr_dynamic_rendering_output_attachments_setup(
     struct pvr_dynamic_render_info *dr_info,
     uint32_t *attach_idx)
  {
@@ -28636,7 +28702,7 @@ index f21b3202..a7c8e087 100644
     VkFormat attachment_formats[pRenderingInfo->colorAttachmentCount];
     uint32_t mrt_attachment_map[pRenderingInfo->colorAttachmentCount];
     uint32_t mrt_count = 0, eot_mrt_count = 0, eot_mrt_idx = 0,
-@@ -4149,6 +4563,20 @@ static VkResult pvr_dynamic_rendering_output_attachments_setup(
+@@ -4149,6 +4579,20 @@ static VkResult pvr_dynamic_rendering_output_attachments_setup(
        attachment->load_op = attachment_info->loadOp;
        attachment->store_op = attachment_info->storeOp;
        attachment->resolve_mode = attachment_info->resolveMode;
@@ -28657,7 +28723,7 @@ index f21b3202..a7c8e087 100644
        attachment->stencil_load_op = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
        attachment->stencil_store_op = VK_ATTACHMENT_STORE_OP_DONT_CARE;
        attachment->stencil_resolve_mode = VK_RESOLVE_MODE_NONE;
-@@ -4742,76 +5170,594 @@ static inline uint64_t pvr_render_pass_info_get_scratch_buffer_size(
+@@ -4742,71 +5186,589 @@ static inline uint64_t pvr_render_pass_info_get_scratch_buffer_size(
        info->rstate->height);
  }
  
@@ -28847,7 +28913,10 @@ index f21b3202..a7c8e087 100644
 +            colors[num_colors++] = info;
 +         }
        }
-+
+-   }
+ 
+-   if (pRenderingInfo->pDepthAttachment &&
+-       pRenderingInfo->pDepthAttachment->imageView) {
 +      const VkRenderingInfo rendering_info = {
 +         .sType = VK_STRUCTURE_TYPE_RENDERING_INFO,
 +         .renderArea = list[i].area,
@@ -28866,15 +28935,8 @@ index f21b3202..a7c8e087 100644
 +         break;
 +
 +      i = j;
-    }
- 
--   if (pRenderingInfo->pDepthAttachment &&
--       pRenderingInfo->pDepthAttachment->imageView) {
--      struct pvr_image_view *iview = pvr_image_view_from_handle(
--         pRenderingInfo->pDepthAttachment->imageView);
--      state->depth_format = iview->vk.format;
--   } else if (pRenderingInfo->pStencilAttachment &&
--              pRenderingInfo->pStencilAttachment->imageView) {
++   }
++
 +   state->pending_clear_flushing = false;
 +}
 +
@@ -29299,15 +29361,10 @@ index f21b3202..a7c8e087 100644
 +
 +   if (pRenderingInfo->pDepthAttachment &&
 +       pRenderingInfo->pDepthAttachment->imageView) {
-+      struct pvr_image_view *iview = pvr_image_view_from_handle(
-+         pRenderingInfo->pDepthAttachment->imageView);
-+      state->depth_format = iview->vk.format;
-+   } else if (pRenderingInfo->pStencilAttachment &&
-+              pRenderingInfo->pStencilAttachment->imageView) {
        struct pvr_image_view *iview = pvr_image_view_from_handle(
-          pRenderingInfo->pStencilAttachment->imageView);
+          pRenderingInfo->pDepthAttachment->imageView);
        state->depth_format = iview->vk.format;
-@@ -4883,6 +5829,9 @@ void PVR_PER_ARCH(CmdEndRendering)(VkCommandBuffer commandBuffer)
+@@ -4883,6 +5845,9 @@ void PVR_PER_ARCH(CmdEndRendering)(VkCommandBuffer commandBuffer)
     VK_FROM_HANDLE(pvr_cmd_buffer, cmd_buffer, commandBuffer);
     struct pvr_cmd_buffer_state *state = &cmd_buffer->state;
     VkResult result;
@@ -29317,7 +29374,7 @@ index f21b3202..a7c8e087 100644
  
     PVR_CHECK_COMMAND_BUFFER_BUILDING_STATE(cmd_buffer);
  
-@@ -4890,6 +5839,25 @@ void PVR_PER_ARCH(CmdEndRendering)(VkCommandBuffer commandBuffer)
+@@ -4890,6 +5855,25 @@ void PVR_PER_ARCH(CmdEndRendering)(VkCommandBuffer commandBuffer)
        return;
     }
  
@@ -29343,7 +29400,7 @@ index f21b3202..a7c8e087 100644
     result = pvr_arch_cmd_buffer_end_sub_cmd(cmd_buffer);
     if (result != VK_SUCCESS) {
        vk_command_buffer_set_error(&cmd_buffer->vk, result);
-@@ -4907,6 +5875,12 @@ exit_teardown_render:
+@@ -4907,6 +5891,12 @@ exit_teardown_render:
     state->render_pass_info.dynamic_render = false;
     pvr_cmd_buffer_clear_values_free(cmd_buffer);
     pvr_cmd_buffer_attachments_free(cmd_buffer);
@@ -29356,7 +29413,7 @@ index f21b3202..a7c8e087 100644
  }
  
  static void pvr_cmd_buffer_state_from_dynamic_inheritance(
-@@ -5493,6 +6467,97 @@ pvr_setup_vertex_buffers(struct pvr_cmd_buffer *cmd_buffer,
+@@ -5493,6 +6483,97 @@ pvr_setup_vertex_buffers(struct pvr_cmd_buffer *cmd_buffer,
  static VkResult pvr_cmd_upload_push_consts(struct pvr_cmd_buffer *cmd_buffer,
                                             enum pvr_stage_allocation stage);
  
@@ -29454,7 +29511,7 @@ index f21b3202..a7c8e087 100644
  static VkResult pvr_setup_descriptor_mappings(
     struct pvr_cmd_buffer *const cmd_buffer,
     enum pvr_stage_allocation stage,
-@@ -5536,7 +6601,7 @@ static VkResult pvr_setup_descriptor_mappings(
+@@ -5536,7 +6617,7 @@ static VkResult pvr_setup_descriptor_mappings(
  
     case PVR_STAGE_ALLOCATION_FRAGMENT:
        desc_state = &cmd_buffer->state.gfx_desc_state;
@@ -29463,7 +29520,7 @@ index f21b3202..a7c8e087 100644
        break;
  
     case PVR_STAGE_ALLOCATION_COMPUTE:
-@@ -5594,6 +6659,37 @@ static VkResult pvr_setup_descriptor_mappings(
+@@ -5594,6 +6675,37 @@ static VkResult pvr_setup_descriptor_mappings(
              (struct pvr_const_map_entry_special_buffer *)entries;
  
           switch (special_buff_entry->buffer_type) {
@@ -29501,7 +29558,7 @@ index f21b3202..a7c8e087 100644
           case PVR_BUFFER_TYPE_DYNAMIC: {
              unsigned desc_set = special_buff_entry->data;
              const struct pvr_descriptor_set *descriptor_set;
-@@ -5819,7 +6915,7 @@ static VkResult pvr_setup_descriptor_mappings(
+@@ -5819,7 +6931,7 @@ static VkResult pvr_setup_descriptor_mappings(
                 &device->tile_buffer_state;
              const struct pvr_graphics_pipeline *const gfx_pipeline =
                 cmd_buffer->state.gfx_pipeline;
@@ -29510,7 +29567,7 @@ index f21b3202..a7c8e087 100644
  
              unsigned num_tile_buffers =
                 fs_data->fs.tile_buffers.count / fs_data->fs.tile_buffers.stride;
-@@ -5954,6 +7050,14 @@ static VkResult pvr_setup_descriptor_mappings(
+@@ -5954,6 +7066,14 @@ static VkResult pvr_setup_descriptor_mappings(
              break;
           }
  
@@ -29525,7 +29582,7 @@ index f21b3202..a7c8e087 100644
           case PVR_BUFFER_TYPE_GLOBAL_SHMEM: {
              assert(stage == PVR_STAGE_ALLOCATION_COMPUTE);
              assert(data->cs.global_shmem);
-@@ -6414,6 +7518,8 @@ static void pvr_cmd_dispatch(
+@@ -6414,6 +7534,8 @@ static void pvr_cmd_dispatch(
     struct pvr_sub_cmd_compute *sub_cmd;
     VkResult result;
  
@@ -29534,7 +29591,7 @@ index f21b3202..a7c8e087 100644
     pvr_arch_cmd_buffer_start_sub_cmd(cmd_buffer, PVR_SUB_CMD_TYPE_COMPUTE);
  
     sub_cmd = &state->current_sub_cmd->compute;
-@@ -6424,7 +7530,7 @@ static void pvr_cmd_dispatch(
+@@ -6424,7 +7546,7 @@ static void pvr_cmd_dispatch(
        result =
           pvr_cmd_upload_push_consts(cmd_buffer, PVR_STAGE_ALLOCATION_COMPUTE);
        if (result != VK_SUCCESS)
@@ -29543,7 +29600,7 @@ index f21b3202..a7c8e087 100644
  
        /* Regenerate the PDS program to use the new push consts buffer. */
        state->dirty.compute_desc_dirty = true;
-@@ -6439,7 +7545,7 @@ static void pvr_cmd_dispatch(
+@@ -6439,7 +7561,7 @@ static void pvr_cmd_dispatch(
           NULL,
           &state->pds_compute_descriptor_data_offset);
        if (result != VK_SUCCESS)
@@ -29552,7 +29609,7 @@ index f21b3202..a7c8e087 100644
     }
  
     pvr_compute_update_shared(cmd_buffer, sub_cmd);
-@@ -6448,6 +7554,8 @@ static void pvr_cmd_dispatch(
+@@ -6448,6 +7570,8 @@ static void pvr_cmd_dispatch(
                               indirect_addr,
                               base_group,
                               workgroup_size);
@@ -29561,7 +29618,7 @@ index f21b3202..a7c8e087 100644
  }
  
  void PVR_PER_ARCH(CmdDispatchBase)(VkCommandBuffer commandBuffer,
-@@ -6520,6 +7628,11 @@ static uint32_t pvr_calc_shared_regs_count(
+@@ -6520,6 +7644,11 @@ static uint32_t pvr_calc_shared_regs_count(
  
     if (gfx_pipeline->shader_state.fragment.shader_bo) {
        uint32_t fragment_regs = gfx_pipeline->fs_data.common.shareds;
@@ -29573,7 +29630,7 @@ index f21b3202..a7c8e087 100644
        shared_regs = MAX2(shared_regs, fragment_regs);
     }
  
-@@ -6557,7 +7670,12 @@ pvr_emit_dirty_pds_state(const struct pvr_cmd_buffer *const cmd_buffer,
+@@ -6557,7 +7686,12 @@ pvr_emit_dirty_pds_state(const struct pvr_cmd_buffer *const cmd_buffer,
  
     pvr_csb_emit (csb, VDMCTRL_PDS_STATE1, state1) {
        state1.pds_data_addr = PVR_DEV_ADDR(pds_vertex_descriptor_data_offset);
@@ -29587,7 +29644,7 @@ index f21b3202..a7c8e087 100644
     }
  
     pvr_csb_emit (csb, VDMCTRL_PDS_STATE2, state2) {
-@@ -6575,7 +7693,7 @@ static void pvr_setup_output_select(struct pvr_cmd_buffer *const cmd_buffer)
+@@ -6575,7 +7709,7 @@ static void pvr_setup_output_select(struct pvr_cmd_buffer *const cmd_buffer)
     struct ROGUE_TA_STATE_HEADER *const header = &cmd_buffer->state.emit_header;
     struct pvr_ppp_state *const ppp_state = &cmd_buffer->state.ppp_state;
     const pco_data *const vs_data = &gfx_pipeline->vs_data;
@@ -29596,7 +29653,7 @@ index f21b3202..a7c8e087 100644
     uint32_t output_selects;
     uint32_t varying[2];
  
-@@ -6595,6 +7713,17 @@ static void pvr_setup_output_select(struct pvr_cmd_buffer *const cmd_buffer)
+@@ -6595,6 +7729,17 @@ static void pvr_setup_output_select(struct pvr_cmd_buffer *const cmd_buffer)
        state.rhw_pres = fs_data->fs.uses.w;
        state.tsp_unclamped_z_pres = fs_data->fs.uses.z;
  
@@ -29614,7 +29671,7 @@ index f21b3202..a7c8e087 100644
        state.vtxsize = vs_data->vs.vtxouts;
        state.psprite_size_pres = has_point_size;
        state.vpt_tgt_pres = has_viewport;
-@@ -6662,13 +7791,26 @@ pvr_needs_fs_passthrough(const struct vk_dynamic_graphics_state *dynamic_state)
+@@ -6662,13 +7807,26 @@ pvr_needs_fs_passthrough(const struct vk_dynamic_graphics_state *dynamic_state)
     return partial_sample_mask;
  }
  
@@ -29642,7 +29699,7 @@ index f21b3202..a7c8e087 100644
     const struct pvr_render_pass_info *const pass_info =
        &cmd_buffer->state.render_pass_info;
     struct vk_dynamic_graphics_state *dynamic_state =
-@@ -6697,6 +7839,19 @@ pvr_setup_isp_faces_and_control(struct pvr_cmd_buffer *const cmd_buffer,
+@@ -6697,6 +7855,19 @@ pvr_setup_isp_faces_and_control(struct pvr_cmd_buffer *const cmd_buffer,
              : NULL;
     }
  
@@ -29662,7 +29719,7 @@ index f21b3202..a7c8e087 100644
     const enum ROGUE_TA_OBJTYPE obj_type =
        pvr_ta_objtype(dynamic_state->ia.primitive_topology);
  
-@@ -6755,7 +7910,9 @@ pvr_setup_isp_faces_and_control(struct pvr_cmd_buffer *const cmd_buffer,
+@@ -6755,7 +7926,9 @@ pvr_setup_isp_faces_and_control(struct pvr_cmd_buffer *const cmd_buffer,
  
        ispa.passtype = fragment_shader_state->pass_type;
  
@@ -29673,7 +29730,7 @@ index f21b3202..a7c8e087 100644
            fragment_shader_state->pass_type == ROGUE_TA_PASSTYPE_OPAQUE)
           ispa.passtype = ROGUE_TA_PASSTYPE_TRANSLUCENT;
  
-@@ -7116,7 +8273,6 @@ pvr_setup_isp_depth_bias_scissor_state(struct pvr_cmd_buffer *const cmd_buffer)
+@@ -7116,7 +8289,6 @@ pvr_setup_isp_depth_bias_scissor_state(struct pvr_cmd_buffer *const cmd_buffer)
        assert(dynamic_state->vp.viewport_count == 1);
        /* We don't support multiple scissor calculations. */
        assert(dynamic_state->vp.scissor_count == 1);
@@ -29681,13 +29738,17 @@ index f21b3202..a7c8e087 100644
        pvr_get_viewport_scissor_overlap(viewport, scissor, &overlap_rect);
  
        x = overlap_rect.offset.x;
-@@ -7217,13 +8373,84 @@ pvr_setup_triangle_merging_flag(struct pvr_cmd_buffer *const cmd_buffer,
+@@ -7217,13 +8389,84 @@ pvr_setup_triangle_merging_flag(struct pvr_cmd_buffer *const cmd_buffer,
     }
  }
  
+-static VkResult
+-setup_pds_fragment_program(struct pvr_cmd_buffer *const cmd_buffer,
+-                           struct pvr_pds_upload *pds_fragment_program)
 +static bool
 +pvr_has_active_fragment_stage(const struct pvr_cmd_buffer *const cmd_buffer)
-+{
+ {
+-   struct pvr_cmd_buffer_state *const state = &cmd_buffer->state;
 +   const struct pvr_graphics_pipeline *const pipeline =
 +      cmd_buffer->state.gfx_pipeline;
 +
@@ -29756,18 +29817,18 @@ index f21b3202..a7c8e087 100644
 +   pvr_setup_stream_out(cmd_buffer, temp_size, pds_program);
 +}
 +
- static VkResult
- setup_pds_fragment_program(struct pvr_cmd_buffer *const cmd_buffer,
-                            struct pvr_pds_upload *pds_fragment_program)
- {
-    struct pvr_cmd_buffer_state *const state = &cmd_buffer->state;
++static VkResult
++setup_pds_fragment_program(struct pvr_cmd_buffer *const cmd_buffer,
++                           struct pvr_pds_upload *pds_fragment_program)
++{
++   struct pvr_cmd_buffer_state *const state = &cmd_buffer->state;
     const struct pvr_fragment_shader_state *const fragment_shader_state =
 -      &state->gfx_pipeline->shader_state.fragment;
 +      pvr_gfx_fs_state(state);
     const struct vk_dynamic_graphics_state *const dynamic_state =
        &cmd_buffer->vk.dynamic_graphics_state;
     const struct pvr_pds_kickusc_program *program =
-@@ -7269,7 +8496,7 @@ setup_pds_coeff_program(struct pvr_cmd_buffer *const cmd_buffer,
+@@ -7269,7 +8512,7 @@ setup_pds_coeff_program(struct pvr_cmd_buffer *const cmd_buffer,
  {
     struct pvr_cmd_buffer_state *const state = &cmd_buffer->state;
     const struct pvr_fragment_shader_state *const fragment_shader_state =
@@ -29776,7 +29837,7 @@ index f21b3202..a7c8e087 100644
     const struct vk_dynamic_graphics_state *const dynamic_state =
        &cmd_buffer->vk.dynamic_graphics_state;
     const VkProvokingVertexModeEXT provoking_vertex =
-@@ -7336,10 +8563,10 @@ pvr_setup_fragment_state_pointers(struct pvr_cmd_buffer *const cmd_buffer,
+@@ -7336,10 +8579,10 @@ pvr_setup_fragment_state_pointers(struct pvr_cmd_buffer *const cmd_buffer,
                                    struct pvr_sub_cmd_gfx *const sub_cmd)
  {
     struct pvr_cmd_buffer_state *const state = &cmd_buffer->state;
@@ -29789,7 +29850,7 @@ index f21b3202..a7c8e087 100644
     const struct pvr_stage_allocation_descriptor_state *descriptor_shader_state =
        &fragment_shader_state->descriptor_state;
     const struct pvr_pipeline_stage_state *fragment_state =
-@@ -7821,10 +9048,22 @@ static VkResult pvr_emit_ppp_state(struct pvr_cmd_buffer *const cmd_buffer,
+@@ -7821,10 +9064,22 @@ static VkResult pvr_emit_ppp_state(struct pvr_cmd_buffer *const cmd_buffer,
      * inheriting a non-zero value set elsewhere.
      */
     if (header->pres_stream_out_size) {
@@ -29813,7 +29874,7 @@ index f21b3202..a7c8e087 100644
     assert(EMIT_MASK_IS_CLEAR);
  
  #undef EMIT_MASK_GET
-@@ -7906,6 +9145,76 @@ static VkResult pvr_emit_ppp_state(struct pvr_cmd_buffer *const cmd_buffer,
+@@ -7906,6 +9161,76 @@ static VkResult pvr_emit_ppp_state(struct pvr_cmd_buffer *const cmd_buffer,
     return VK_SUCCESS;
  }
  
@@ -29890,7 +29951,7 @@ index f21b3202..a7c8e087 100644
  static inline bool pvr_ppp_dynamic_state_isp_faces_and_control_dirty(
     const BITSET_WORD *const dynamic_dirty)
  {
-@@ -7922,7 +9231,9 @@ static inline bool pvr_ppp_dynamic_state_isp_faces_and_control_dirty(
+@@ -7922,7 +9247,9 @@ static inline bool pvr_ppp_dynamic_state_isp_faces_and_control_dirty(
                        MESA_VK_DYNAMIC_RS_RASTERIZER_DISCARD_ENABLE) ||
            BITSET_TEST(dynamic_dirty,
                        MESA_VK_DYNAMIC_MS_RASTERIZATION_SAMPLES) ||
@@ -29901,7 +29962,7 @@ index f21b3202..a7c8e087 100644
  }
  
  static inline bool
-@@ -7947,8 +9258,9 @@ pvr_ppp_state_update_required(const struct pvr_cmd_buffer *cmd_buffer)
+@@ -7947,8 +9274,9 @@ pvr_ppp_state_update_required(const struct pvr_cmd_buffer *cmd_buffer)
            header->pres_wclamp || header->pres_outselects ||
            header->pres_varying_word0 || header->pres_varying_word1 ||
            header->pres_varying_word2 || header->pres_stream_out_program ||
@@ -29913,7 +29974,7 @@ index f21b3202..a7c8e087 100644
            state->push_consts[PVR_STAGE_ALLOCATION_FRAGMENT].dirty ||
            pvr_ppp_dynamic_state_isp_faces_and_control_dirty(dynamic_dirty) ||
            BITSET_TEST(dynamic_dirty, MESA_VK_DYNAMIC_RS_DEPTH_BIAS_FACTORS) ||
-@@ -7967,7 +9279,7 @@ pvr_emit_dirty_ppp_state(struct pvr_cmd_buffer *const cmd_buffer,
+@@ -7967,7 +9295,7 @@ pvr_emit_dirty_ppp_state(struct pvr_cmd_buffer *const cmd_buffer,
     struct vk_dynamic_graphics_state *const dynamic_state =
        &cmd_buffer->vk.dynamic_graphics_state;
     const struct pvr_fragment_shader_state *fragment_state =
@@ -29922,7 +29983,7 @@ index f21b3202..a7c8e087 100644
     VkResult result;
  
     /* TODO: The emit_header will be dirty only if
-@@ -7996,8 +9308,8 @@ pvr_emit_dirty_ppp_state(struct pvr_cmd_buffer *const cmd_buffer,
+@@ -7996,8 +9324,8 @@ pvr_emit_dirty_ppp_state(struct pvr_cmd_buffer *const cmd_buffer,
                    !pvr_needs_fs_passthrough(dynamic_state);
     if (!dynamic_state->rs.rasterizer_discard_enable &&
         state->dirty.fragment_descriptors &&
@@ -29933,7 +29994,7 @@ index f21b3202..a7c8e087 100644
        result = pvr_setup_fragment_state_pointers(cmd_buffer, sub_cmd);
        if (result != VK_SUCCESS)
           return result;
-@@ -8046,6 +9358,8 @@ pvr_emit_dirty_ppp_state(struct pvr_cmd_buffer *const cmd_buffer,
+@@ -8046,6 +9374,8 @@ pvr_emit_dirty_ppp_state(struct pvr_cmd_buffer *const cmd_buffer,
        break;
     }
  
@@ -29942,7 +30003,7 @@ index f21b3202..a7c8e087 100644
     result = pvr_emit_ppp_state(cmd_buffer, sub_cmd);
     if (result != VK_SUCCESS)
        return result;
-@@ -8196,8 +9510,14 @@ static void pvr_emit_dirty_vdm_state(struct pvr_cmd_buffer *const cmd_buffer,
+@@ -8196,8 +9526,14 @@ static void pvr_emit_dirty_vdm_state(struct pvr_cmd_buffer *const cmd_buffer,
         * Vulkan doesn't support stream output and the vertex position is
         * always emitted to the UVB.
         */
@@ -29959,7 +30020,7 @@ index f21b3202..a7c8e087 100644
  
        header = state0;
     }
-@@ -8247,6 +9567,27 @@ static void pvr_emit_dirty_vdm_state(struct pvr_cmd_buffer *const cmd_buffer,
+@@ -8247,6 +9583,27 @@ static void pvr_emit_dirty_vdm_state(struct pvr_cmd_buffer *const cmd_buffer,
     pvr_csb_clear_relocation_mark(csb);
  }
  
@@ -29987,7 +30048,7 @@ index f21b3202..a7c8e087 100644
  static VkResult pvr_validate_draw_state(struct pvr_cmd_buffer *cmd_buffer)
  {
     struct pvr_cmd_buffer_state *const state = &cmd_buffer->state;
-@@ -8254,7 +9595,9 @@ static VkResult pvr_validate_draw_state(struct pvr_cmd_buffer *cmd_buffer)
+@@ -8254,7 +9611,9 @@ static VkResult pvr_validate_draw_state(struct pvr_cmd_buffer *cmd_buffer)
        &cmd_buffer->vk.dynamic_graphics_state;
     const struct pvr_graphics_pipeline *const gfx_pipeline = state->gfx_pipeline;
     const pco_data *const vs_data = &gfx_pipeline->vs_data;
@@ -29998,7 +30059,7 @@ index f21b3202..a7c8e087 100644
     struct pvr_sub_cmd_gfx *sub_cmd;
     bool fstencil_writemask_zero;
     bool bstencil_writemask_zero;
-@@ -8378,16 +9721,26 @@ static VkResult pvr_validate_draw_state(struct pvr_cmd_buffer *cmd_buffer)
+@@ -8378,16 +9737,26 @@ static VkResult pvr_validate_draw_state(struct pvr_cmd_buffer *cmd_buffer)
      */
     state->dirty.vertex_descriptors |= state->dirty.gfx_desc_dirty;
     state->dirty.fragment_descriptors |= state->dirty.gfx_desc_dirty;
@@ -30027,7 +30088,7 @@ index f21b3202..a7c8e087 100644
     bool skip_fs = fragment_shader_state->is_passthrough &&
                    !pvr_needs_fs_passthrough(dynamic_state);
  
-@@ -8395,7 +9748,7 @@ static VkResult pvr_validate_draw_state(struct pvr_cmd_buffer *cmd_buffer)
+@@ -8395,7 +9764,7 @@ static VkResult pvr_validate_draw_state(struct pvr_cmd_buffer *cmd_buffer)
        result = pvr_setup_descriptor_mappings(
           cmd_buffer,
           PVR_STAGE_ALLOCATION_FRAGMENT,
@@ -30036,7 +30097,7 @@ index f21b3202..a7c8e087 100644
           NULL,
           &state->pds_fragment_descriptor_data_offset);
        if (result != VK_SUCCESS) {
-@@ -8781,11 +10134,15 @@ void PVR_PER_ARCH(CmdDraw)(VkCommandBuffer commandBuffer,
+@@ -8781,11 +10150,15 @@ void PVR_PER_ARCH(CmdDraw)(VkCommandBuffer commandBuffer,
  
     PVR_CHECK_COMMAND_BUFFER_BUILDING_STATE(cmd_buffer);
  
@@ -30053,7 +30114,7 @@ index f21b3202..a7c8e087 100644
  
     /* Write the VDM control stream for the primitive. */
     pvr_emit_vdm_index_list(cmd_buffer,
-@@ -8799,6 +10156,9 @@ void PVR_PER_ARCH(CmdDraw)(VkCommandBuffer commandBuffer,
+@@ -8799,6 +10172,9 @@ void PVR_PER_ARCH(CmdDraw)(VkCommandBuffer commandBuffer,
                             0U,
                             0U,
                             0U);
@@ -30063,7 +30124,7 @@ index f21b3202..a7c8e087 100644
  }
  
  void PVR_PER_ARCH(CmdDrawIndexed)(VkCommandBuffer commandBuffer,
-@@ -8822,11 +10182,15 @@ void PVR_PER_ARCH(CmdDrawIndexed)(VkCommandBuffer commandBuffer,
+@@ -8822,11 +10198,15 @@ void PVR_PER_ARCH(CmdDrawIndexed)(VkCommandBuffer commandBuffer,
  
     PVR_CHECK_COMMAND_BUFFER_BUILDING_STATE(cmd_buffer);
  
@@ -30080,7 +30141,7 @@ index f21b3202..a7c8e087 100644
  
     /* Write the VDM control stream for the primitive. */
     pvr_emit_vdm_index_list(cmd_buffer,
-@@ -8840,6 +10204,9 @@ void PVR_PER_ARCH(CmdDrawIndexed)(VkCommandBuffer commandBuffer,
+@@ -8840,6 +10220,9 @@ void PVR_PER_ARCH(CmdDrawIndexed)(VkCommandBuffer commandBuffer,
                             0U,
                             0U,
                             0U);
@@ -30090,7 +30151,7 @@ index f21b3202..a7c8e087 100644
  }
  
  void PVR_PER_ARCH(CmdDrawIndexedIndirect)(VkCommandBuffer commandBuffer,
-@@ -8862,11 +10229,15 @@ void PVR_PER_ARCH(CmdDrawIndexedIndirect)(VkCommandBuffer commandBuffer,
+@@ -8862,11 +10245,15 @@ void PVR_PER_ARCH(CmdDrawIndexedIndirect)(VkCommandBuffer commandBuffer,
  
     PVR_CHECK_COMMAND_BUFFER_BUILDING_STATE(cmd_buffer);
  
@@ -30107,7 +30168,7 @@ index f21b3202..a7c8e087 100644
  
     /* Write the VDM control stream for the primitive. */
     pvr_emit_vdm_index_list(cmd_buffer,
-@@ -8880,6 +10251,9 @@ void PVR_PER_ARCH(CmdDrawIndexedIndirect)(VkCommandBuffer commandBuffer,
+@@ -8880,6 +10267,9 @@ void PVR_PER_ARCH(CmdDrawIndexedIndirect)(VkCommandBuffer commandBuffer,
                             offset,
                             drawCount,
                             stride);
@@ -30117,7 +30178,7 @@ index f21b3202..a7c8e087 100644
  }
  
  void PVR_PER_ARCH(CmdDrawIndirect)(VkCommandBuffer commandBuffer,
-@@ -8901,11 +10275,15 @@ void PVR_PER_ARCH(CmdDrawIndirect)(VkCommandBuffer commandBuffer,
+@@ -8901,11 +10291,15 @@ void PVR_PER_ARCH(CmdDrawIndirect)(VkCommandBuffer commandBuffer,
  
     PVR_CHECK_COMMAND_BUFFER_BUILDING_STATE(cmd_buffer);
  
@@ -30134,7 +30195,7 @@ index f21b3202..a7c8e087 100644
  
     /* Write the VDM control stream for the primitive. */
     pvr_emit_vdm_index_list(cmd_buffer,
-@@ -8919,6 +10297,219 @@ void PVR_PER_ARCH(CmdDrawIndirect)(VkCommandBuffer commandBuffer,
+@@ -8919,6 +10313,219 @@ void PVR_PER_ARCH(CmdDrawIndirect)(VkCommandBuffer commandBuffer,
                             offset,
                             drawCount,
                             stride);
@@ -30354,7 +30415,7 @@ index f21b3202..a7c8e087 100644
  }
  
  void PVR_PER_ARCH(CmdEndRenderPass2)(VkCommandBuffer commandBuffer,
-@@ -8944,6 +10535,13 @@ void PVR_PER_ARCH(CmdEndRenderPass2)(VkCommandBuffer commandBuffer,
+@@ -8944,6 +10551,13 @@ void PVR_PER_ARCH(CmdEndRenderPass2)(VkCommandBuffer commandBuffer,
     if (result != VK_SUCCESS)
        return;
  
@@ -30368,7 +30429,18 @@ index f21b3202..a7c8e087 100644
     /* Save the required fields before clearing render_pass_info struct. */
     attachments = state->render_pass_info.attachments;
     clear_values = state->render_pass_info.clear_values;
-@@ -9278,6 +10876,8 @@ void PVR_PER_ARCH(CmdExecuteCommands)(VkCommandBuffer commandBuffer,
+@@ -9087,6 +10701,10 @@ static VkResult pvr_execute_sub_cmd(struct pvr_cmd_buffer *cmd_buffer,
+       primary_sub_cmd->transfer = sec_sub_cmd->transfer;
+       break;
+ 
++   case PVR_SUB_CMD_TYPE_TIMESTAMP:
++      primary_sub_cmd->timestamp = sec_sub_cmd->timestamp;
++      break;
++
+    case PVR_SUB_CMD_TYPE_EVENT:
+       primary_sub_cmd->event = sec_sub_cmd->event;
+       break;
+@@ -9278,6 +10896,8 @@ void PVR_PER_ARCH(CmdExecuteCommands)(VkCommandBuffer commandBuffer,
  
     PVR_CHECK_COMMAND_BUFFER_BUILDING_STATE(cmd_buffer);
  
@@ -30377,7 +30449,7 @@ index f21b3202..a7c8e087 100644
     assert(cmd_buffer->vk.level == VK_COMMAND_BUFFER_LEVEL_PRIMARY);
  
     /* Reset the CPU copy of the most recent PPP state of the primary command
-@@ -9432,7 +11032,7 @@ void PVR_PER_ARCH(CmdNextSubpass2)(VkCommandBuffer commandBuffer,
+@@ -9432,7 +11052,7 @@ void PVR_PER_ARCH(CmdNextSubpass2)(VkCommandBuffer commandBuffer,
        /* If this subpass contains any load ops the HW Background Object must be
         * run to do the clears/loads.
         */
@@ -30386,7 +30458,7 @@ index f21b3202..a7c8e087 100644
           rp_info->enable_bg_tag = true;
  
           if (pass->multiview_enabled) {
-@@ -9463,7 +11063,8 @@ void PVR_PER_ARCH(CmdNextSubpass2)(VkCommandBuffer commandBuffer,
+@@ -9463,7 +11083,8 @@ void PVR_PER_ARCH(CmdNextSubpass2)(VkCommandBuffer commandBuffer,
     }
  
     hw_subpass = &next_hw_render->subpasses[next_map->subpass];
@@ -30396,7 +30468,7 @@ index f21b3202..a7c8e087 100644
  
     if (hw_subpass_load_op) {
        result = pvr_cs_write_load_op(cmd_buffer,
-@@ -9495,6 +11096,16 @@ void PVR_PER_ARCH(CmdNextSubpass2)(VkCommandBuffer commandBuffer,
+@@ -9495,6 +11116,16 @@ void PVR_PER_ARCH(CmdNextSubpass2)(VkCommandBuffer commandBuffer,
     rp_info->subpass_idx++;
  
     rp_info->isp_userpass = pass->subpasses[rp_info->subpass_idx].isp_userpass;
@@ -30413,7 +30485,7 @@ index f21b3202..a7c8e087 100644
     state->dirty.isp_userpass = true;
  
     rp_info->pipeline_bind_point =
-@@ -9603,7 +11214,7 @@ static bool pvr_is_stencil_store_load_needed(
+@@ -9603,7 +11234,7 @@ static bool pvr_is_stencil_store_load_needed(
     return false;
  }
  
@@ -30422,7 +30494,7 @@ index f21b3202..a7c8e087 100644
  pvr_cmd_buffer_insert_mid_frag_barrier_event(struct pvr_cmd_buffer *cmd_buffer,
                                               uint32_t src_stage_mask,
                                               uint32_t dst_stage_mask)
-@@ -9615,10 +11226,12 @@ pvr_cmd_buffer_insert_mid_frag_barrier_event(struct pvr_cmd_buffer *cmd_buffer,
+@@ -9615,10 +11246,12 @@ pvr_cmd_buffer_insert_mid_frag_barrier_event(struct pvr_cmd_buffer *cmd_buffer,
  
     cmd_buffer->state.current_sub_cmd->gfx.empty_cmd = false;
  
@@ -30437,7 +30509,7 @@ index f21b3202..a7c8e087 100644
     result =
        pvr_arch_cmd_buffer_start_sub_cmd(cmd_buffer, PVR_SUB_CMD_TYPE_EVENT);
     if (result != VK_SUCCESS)
-@@ -9631,8 +11244,15 @@ pvr_cmd_buffer_insert_mid_frag_barrier_event(struct pvr_cmd_buffer *cmd_buffer,
+@@ -9631,8 +11264,15 @@ pvr_cmd_buffer_insert_mid_frag_barrier_event(struct pvr_cmd_buffer *cmd_buffer,
           .wait_at_stage_mask = dst_stage_mask,
        },
     };
@@ -30455,7 +30527,7 @@ index f21b3202..a7c8e087 100644
  
     cmd_buffer->state.current_sub_cmd->gfx.dr_info = prev_sub_cmd->gfx.dr_info;
     prev_sub_cmd->gfx.dr_info = NULL;
-@@ -9651,29 +11271,6 @@ pvr_cmd_buffer_insert_mid_frag_barrier_event(struct pvr_cmd_buffer *cmd_buffer,
+@@ -9651,29 +11291,6 @@ pvr_cmd_buffer_insert_mid_frag_barrier_event(struct pvr_cmd_buffer *cmd_buffer,
     return VK_SUCCESS;
  }
  
@@ -30485,7 +30557,7 @@ index f21b3202..a7c8e087 100644
  /* This is just enough to handle vkCmdPipelineBarrier().
   * TODO: Complete?
   */
-@@ -9695,6 +11292,10 @@ void PVR_PER_ARCH(CmdPipelineBarrier2)(VkCommandBuffer commandBuffer,
+@@ -9695,6 +11312,10 @@ void PVR_PER_ARCH(CmdPipelineBarrier2)(VkCommandBuffer commandBuffer,
  
     PVR_CHECK_COMMAND_BUFFER_BUILDING_STATE(cmd_buffer);
  
@@ -30496,7 +30568,7 @@ index f21b3202..a7c8e087 100644
     for (uint32_t i = 0; i < pDependencyInfo->memoryBarrierCount; i++) {
        vk_src_stage_mask |= pDependencyInfo->pMemoryBarriers[i].srcStageMask;
        vk_dst_stage_mask |= pDependencyInfo->pMemoryBarriers[i].dstStageMask;
-@@ -9852,6 +11453,8 @@ void PVR_PER_ARCH(CmdSetEvent2)(VkCommandBuffer commandBuffer,
+@@ -9852,6 +11473,8 @@ void PVR_PER_ARCH(CmdSetEvent2)(VkCommandBuffer commandBuffer,
  
     PVR_CHECK_COMMAND_BUFFER_BUILDING_STATE(cmd_buffer);
  
@@ -30505,7 +30577,7 @@ index f21b3202..a7c8e087 100644
     result =
        pvr_arch_cmd_buffer_start_sub_cmd(cmd_buffer, PVR_SUB_CMD_TYPE_EVENT);
     if (result != VK_SUCCESS)
-@@ -9883,6 +11486,8 @@ void PVR_PER_ARCH(CmdWaitEvents2)(VkCommandBuffer commandBuffer,
+@@ -9883,6 +11506,8 @@ void PVR_PER_ARCH(CmdWaitEvents2)(VkCommandBuffer commandBuffer,
  
     PVR_CHECK_COMMAND_BUFFER_BUILDING_STATE(cmd_buffer);
  
@@ -30514,7 +30586,88 @@ index f21b3202..a7c8e087 100644
     VK_MULTIALLOC(ma);
     vk_multialloc_add(&ma, &events_array, __typeof__(*events_array), eventCount);
     vk_multialloc_add(&ma, &stage_masks, __typeof__(*stage_masks), eventCount);
-@@ -9948,6 +11553,8 @@ VkResult PVR_PER_ARCH(EndCommandBuffer)(VkCommandBuffer commandBuffer)
+@@ -9936,7 +11561,79 @@ void PVR_PER_ARCH(CmdWriteTimestamp2)(VkCommandBuffer commandBuffer,
+                                       VkQueryPool queryPool,
+                                       uint32_t query)
+ {
+-   UNREACHABLE("Timestamp queries are not supported.");
++   VK_FROM_HANDLE(pvr_cmd_buffer, cmd_buffer, commandBuffer);
++   VK_FROM_HANDLE(pvr_query_pool, pool, queryPool);
++   VkResult result;
++
++   PVR_CHECK_COMMAND_BUFFER_BUILDING_STATE(cmd_buffer);
++
++   if (pool->query_type != VK_QUERY_TYPE_TIMESTAMP ||
++       query >= pool->query_count) {
++      pvr_cmd_buffer_set_error_unwarned(cmd_buffer, VK_ERROR_UNKNOWN);
++      return;
++   }
++
++   /* A timestamp is a firmware job on the compute (query) context. Order it
++    * after everything recorded so far and order subsequent work after it with
++    * the query-stage barriers the driver uses for the other query programs.
++    */
++   result = pvr_arch_cmd_buffer_end_sub_cmd(cmd_buffer);
++   if (result != VK_SUCCESS) {
++      pvr_cmd_buffer_set_error_unwarned(cmd_buffer, result);
++      return;
++   }
++
++   result = pvr_arch_cmd_buffer_start_sub_cmd(cmd_buffer, PVR_SUB_CMD_TYPE_EVENT);
++   if (result != VK_SUCCESS) {
++      pvr_cmd_buffer_set_error_unwarned(cmd_buffer, result);
++      return;
++   }
++   cmd_buffer->state.current_sub_cmd->event = (struct pvr_sub_cmd_event){
++      .type = PVR_EVENT_TYPE_BARRIER,
++      .barrier = {
++         .wait_for_stage_mask = PVR_PIPELINE_STAGE_ALL_BITS,
++         .wait_at_stage_mask = PVR_PIPELINE_STAGE_QUERY_BIT,
++      },
++   };
++
++   result = pvr_arch_cmd_buffer_start_sub_cmd(cmd_buffer,
++                                              PVR_SUB_CMD_TYPE_TIMESTAMP);
++   if (result != VK_SUCCESS) {
++      pvr_cmd_buffer_set_error_unwarned(cmd_buffer, result);
++      return;
++   }
++   cmd_buffer->state.current_sub_cmd->timestamp = (struct pvr_sub_cmd_timestamp){
++      .timestamp_addr =
++         PVR_DEV_ADDR_OFFSET(pool->result_buffer->dev_addr,
++                             (uint64_t)query * sizeof(uint64_t)),
++      .avail_addr =
++         PVR_DEV_ADDR_OFFSET(pool->availability_buffer->dev_addr,
++                             (uint64_t)query * sizeof(uint32_t)),
++   };
++
++   /* Future work waits for the timestamp write. */
++   result = pvr_arch_cmd_buffer_start_sub_cmd(cmd_buffer, PVR_SUB_CMD_TYPE_EVENT);
++   if (result != VK_SUCCESS) {
++      pvr_cmd_buffer_set_error_unwarned(cmd_buffer, result);
++      return;
++   }
++   cmd_buffer->state.current_sub_cmd->event = (struct pvr_sub_cmd_event){
++      .type = PVR_EVENT_TYPE_BARRIER,
++      .barrier = {
++         .wait_for_stage_mask = PVR_PIPELINE_STAGE_QUERY_BIT,
++         .wait_at_stage_mask = PVR_PIPELINE_STAGE_ALL_BITS,
++      },
++   };
++}
++
++void PVR_PER_ARCH(CmdWriteTimestamp)(VkCommandBuffer commandBuffer,
++                                     VkPipelineStageFlagBits pipelineStage,
++                                     VkQueryPool queryPool,
++                                     uint32_t query)
++{
++   PVR_PER_ARCH(CmdWriteTimestamp2)(commandBuffer,
++                                    (VkPipelineStageFlags2)pipelineStage,
++                                    queryPool, query);
+ }
+ 
+ VkResult PVR_PER_ARCH(EndCommandBuffer)(VkCommandBuffer commandBuffer)
+@@ -9948,6 +11645,8 @@ VkResult PVR_PER_ARCH(EndCommandBuffer)(VkCommandBuffer commandBuffer)
     if (vk_command_buffer_has_error(&cmd_buffer->vk))
        return vk_command_buffer_end(&cmd_buffer->vk);
  
@@ -31069,7 +31222,7 @@ index f420deb6..b43f0120 100644
  
        /* r, y or depth*/
 diff --git a/src/imagination/vulkan/pvr_arch_job_compute.c b/src/imagination/vulkan/pvr_arch_job_compute.c
-index 0a394353..75cb0c4b 100644
+index 0a394353..d1f07eb1 100644
 --- a/src/imagination/vulkan/pvr_arch_job_compute.c
 +++ b/src/imagination/vulkan/pvr_arch_job_compute.c
 @@ -194,7 +194,7 @@ pvr_submit_info_flags_init(const struct pvr_device_info *const dev_info,
@@ -31092,6 +31245,28 @@ index 0a394353..75cb0c4b 100644
  {
     struct pvr_winsys_compute_submit_info submit_info;
     struct pvr_device *device = ctx->device;
+@@ -235,3 +235,21 @@ VkResult pvr_arch_compute_job_submit(struct pvr_compute_ctx *ctx,
+                                           &device->pdevice->dev_info,
+                                           signal_sync);
+ }
++
++VkResult pvr_arch_timestamp_job_submit(struct pvr_compute_ctx *ctx,
++                                       struct pvr_sub_cmd_timestamp *sub_cmd,
++                                       struct vk_sync_wait wait,
++                                       const struct vk_sync_signal *signal_sync)
++{
++   struct pvr_device *device = ctx->device;
++
++   /* The vendor kernel stack winsys has no timestamp submit; the open stack does. */
++   if (!device->ws->ops->timestamp_submit)
++      return vk_error(device, VK_ERROR_FEATURE_NOT_PRESENT);
++
++   return device->ws->ops->timestamp_submit(ctx->ws_ctx,
++                                            sub_cmd->timestamp_addr,
++                                            sub_cmd->avail_addr,
++                                            wait,
++                                            signal_sync);
++}
 diff --git a/src/imagination/vulkan/pvr_arch_job_render.c b/src/imagination/vulkan/pvr_arch_job_render.c
 index bf96f552..b56315c2 100644
 --- a/src/imagination/vulkan/pvr_arch_job_render.c
@@ -31880,7 +32055,7 @@ index f9dec8a8..b6303af6 100644
        if (dep->srcSubpass != VK_SUBPASS_EXTERNAL &&
            dep->dstSubpass != VK_SUBPASS_EXTERNAL &&
 diff --git a/src/imagination/vulkan/pvr_arch_pipeline.c b/src/imagination/vulkan/pvr_arch_pipeline.c
-index d7a37a6b..f299d789 100644
+index d7a37a6b..ca1be9ab 100644
 --- a/src/imagination/vulkan/pvr_arch_pipeline.c
 +++ b/src/imagination/vulkan/pvr_arch_pipeline.c
 @@ -24,6 +24,7 @@
@@ -32130,11 +32305,11 @@ index d7a37a6b..f299d789 100644
 +{
 +   struct pvr_xfb_shader_state *const local_xfb_state =
 +      &gfx_pipeline->shader_state.xfb_shader_state;
- 
--static void pvr_pipeline_destroy_shader_data(pco_data *data)
++
 +   pvr_bo_suballoc_free(local_xfb_state->indirect_byte_count);
 +   local_xfb_state->indirect_byte_count = NULL;
-+
+ 
+-static void pvr_pipeline_destroy_shader_data(pco_data *data)
 +   pvr_bo_suballoc_free(local_xfb_state->counter_buffer_offsets);
 +   local_xfb_state->counter_buffer_offsets = NULL;
 +
@@ -32224,7 +32399,43 @@ index d7a37a6b..f299d789 100644
           var->data.interpolation = INTERP_MODE_SMOOTH;
           FALLTHROUGH;
  
-@@ -2265,6 +2426,13 @@ static void pvr_init_fs_blend(pco_data *data,
+@@ -2017,6 +2178,16 @@ pvr_init_fs_outputs(pco_data *data,
+    }
+ }
+ 
++static nir_variable *
++pvr_find_frag_output(nir_shader *nir, gl_frag_result location)
++{
++   nir_foreach_variable_with_modes(var, nir, nir_var_shader_out) {
++      if (var->data.location == location && var->data.index == 0)
++         return var;
++   }
++   return NULL;
++}
++
+ static void pvr_init_fs_outputs_mrt(pco_data *data,
+                                     const struct vk_render_pass_state *rp,
+                                     const struct usc_mrt_setup *setup)
+@@ -2071,7 +2242,7 @@ pvr_setup_fs_outputs(pco_data *data,
+       if (idx == VK_ATTACHMENT_UNUSED)
+          continue;
+ 
+-      var = nir_find_variable_with_location(nir, nir_var_shader_out, location);
++      var = pvr_find_frag_output(nir, location);
+       if (!var)
+          continue;
+ 
+@@ -2094,8 +2265,7 @@ pvr_setup_fs_outputs(pco_data *data,
+       const struct usc_mrt_resource *mrt_resource =
+          &hw_subpass->setup.mrt_resources[hw_subpass->z_replicate];
+       gl_frag_result location = FRAG_RESULT_DATA0 + u;
+-      nir_variable *var =
+-         nir_find_variable_with_location(nir, nir_var_shader_out, location);
++      nir_variable *var = pvr_find_frag_output(nir, location);
+       if (var) {
+          bool tile_buffer = fs->output_tile_buffers & BITFIELD_BIT(u);
+ 
+@@ -2265,6 +2435,13 @@ static void pvr_init_fs_blend(pco_data *data,
        }
  
        blend_opts->rt[u].colormask = rt->write_mask;
@@ -32238,7 +32449,7 @@ index d7a37a6b..f299d789 100644
     }
  }
  
-@@ -2423,6 +2591,29 @@ static void pvr_alloc_cs_sysvals(pco_data *data, nir_shader *nir)
+@@ -2423,6 +2600,29 @@ static void pvr_alloc_cs_sysvals(pco_data *data, nir_shader *nir)
  
     check_unused_sysvals(system_values_read);
     assert(BITSET_IS_EMPTY(system_values_read));
@@ -32268,7 +32479,7 @@ index d7a37a6b..f299d789 100644
  }
  
  static void pvr_alloc_cs_shmem(pco_data *data, nir_shader *nir)
-@@ -2477,6 +2668,10 @@ static void pvr_init_descriptors(pco_data *data,
+@@ -2477,6 +2677,10 @@ static void pvr_init_descriptors(pco_data *data,
  
           binding_data->is_inline_ubo = layout_binding->type ==
                                         VK_DESCRIPTOR_TYPE_INLINE_UNIFORM_BLOCK;
@@ -32279,7 +32490,7 @@ index d7a37a6b..f299d789 100644
        }
     }
  }
-@@ -2582,6 +2777,7 @@ static void pvr_setup_descriptors(pco_data *data,
+@@ -2582,6 +2786,7 @@ static void pvr_setup_descriptors(pco_data *data,
                 sizeof(uint32_t),
              .stride = layout_binding->stride / sizeof(uint32_t),
           };
@@ -32287,7 +32498,7 @@ index d7a37a6b..f299d789 100644
        }
     }
  
-@@ -2630,7 +2826,7 @@ static void pvr_setup_descriptors(pco_data *data,
+@@ -2630,7 +2835,7 @@ static void pvr_setup_descriptors(pco_data *data,
        data->common.shareds += ROGUE_NUM_TEXSTATE_DWORDS;
     }
  
@@ -32296,7 +32507,7 @@ index d7a37a6b..f299d789 100644
        data->common.spill_info = (pco_range){
           .start = data->common.shareds,
           .count = 3,
-@@ -2693,12 +2889,26 @@ pvr_preprocess_shader_data(pco_data *data,
+@@ -2693,12 +2898,26 @@ pvr_preprocess_shader_data(pco_data *data,
        if (state->ms)
           data->fs.uses.alpha_to_coverage = state->ms->alpha_to_coverage_enable;
  
@@ -32327,7 +32538,7 @@ index d7a37a6b..f299d789 100644
        if (state->ms)
           nir->info.fs.uses_sample_shading |= state->ms->sample_shading_enable;
  
-@@ -2727,6 +2937,11 @@ static void pvr_postprocess_shader_data(pco_data *data,
+@@ -2727,6 +2946,11 @@ static void pvr_postprocess_shader_data(pco_data *data,
  {
     const VkGraphicsPipelineCreateInfo *pGraphicsCreateInfo = pCreateInfo;
  
@@ -32339,7 +32550,7 @@ index d7a37a6b..f299d789 100644
     switch (nir->info.stage) {
     case MESA_SHADER_VERTEX: {
        pvr_alloc_vs_sysvals(data, nir);
-@@ -2775,6 +2990,14 @@ static void pvr_postprocess_shader_data(pco_data *data,
+@@ -2775,6 +2999,14 @@ static void pvr_postprocess_shader_data(pco_data *data,
  
     pvr_setup_descriptors(data, nir, layout);
  
@@ -32354,7 +32565,7 @@ index d7a37a6b..f299d789 100644
     /* TODO: common things, like large constants being put into shareds. */
  }
  
-@@ -2789,10 +3012,25 @@ static void pvr_early_init_shader_data(pco_data *data,
+@@ -2789,10 +3021,25 @@ static void pvr_early_init_shader_data(pco_data *data,
        device->vk.enabled_features.robustBufferAccess;
  
     data->common.null_descriptor = device->vk.enabled_features.nullDescriptor;
@@ -32380,7 +32591,7 @@ index d7a37a6b..f299d789 100644
     switch (nir->info.stage) {
     case MESA_SHADER_VERTEX:
     case MESA_SHADER_FRAGMENT: {
-@@ -2827,6 +3065,227 @@ static void pvr_early_init_shader_data(pco_data *data,
+@@ -2827,6 +3074,227 @@ static void pvr_early_init_shader_data(pco_data *data,
     }
  }
  
@@ -32608,7 +32819,7 @@ index d7a37a6b..f299d789 100644
  static bool pvr_build_fs_passthrough(bool no_fragment_shader,
                                       const struct pvr_device_info *dev_info)
  {
-@@ -2836,6 +3295,126 @@ static bool pvr_build_fs_passthrough(bool no_fragment_shader,
+@@ -2836,6 +3304,126 @@ static bool pvr_build_fs_passthrough(bool no_fragment_shader,
  }
  
  /* Compiles and uploads shaders and PDS programs. */
@@ -32735,7 +32946,7 @@ index d7a37a6b..f299d789 100644
  static VkResult
  pvr_graphics_pipeline_compile(struct pvr_device *const device,
                                struct vk_pipeline_cache *cache,
-@@ -2979,40 +3558,63 @@ pvr_graphics_pipeline_compile(struct pvr_device *const device,
+@@ -2979,40 +3567,63 @@ pvr_graphics_pipeline_compile(struct pvr_device *const device,
        nir_shaders[MESA_SHADER_FRAGMENT] = fs_pass;
     }
  
@@ -32822,7 +33033,7 @@ index d7a37a6b..f299d789 100644
     for (mesa_shader_stage stage = 0; stage < MESA_SHADER_STAGES; ++stage) {
        pco_shader **pco = &pco_shaders[stage];
  
-@@ -3020,19 +3622,67 @@ pvr_graphics_pipeline_compile(struct pvr_device *const device,
+@@ -3020,19 +3631,67 @@ pvr_graphics_pipeline_compile(struct pvr_device *const device,
        if (!nir_shaders[stage])
           continue;
  
@@ -32898,7 +33109,7 @@ index d7a37a6b..f299d789 100644
     pvr_vertex_state_save(gfx_pipeline, *vs);
  
     if (pCreateInfo->flags & VK_PIPELINE_CREATE_CAPTURE_STATISTICS_BIT_KHR) {
-@@ -3069,6 +3719,10 @@ pvr_graphics_pipeline_compile(struct pvr_device *const device,
+@@ -3069,6 +3728,10 @@ pvr_graphics_pipeline_compile(struct pvr_device *const device,
     if (result != VK_SUCCESS)
        goto err_free_build_context;
  
@@ -32909,7 +33120,7 @@ index d7a37a6b..f299d789 100644
     if (*fs) {
        pvr_fragment_state_save(gfx_pipeline, *fs);
        fragment_state->is_passthrough = build_fs_passthrough;
-@@ -3103,7 +3757,7 @@ pvr_graphics_pipeline_compile(struct pvr_device *const device,
+@@ -3103,7 +3766,7 @@ pvr_graphics_pipeline_compile(struct pvr_device *const device,
                                    cache_line_size,
                                    &fragment_state->shader_bo);
        if (result != VK_SUCCESS)
@@ -32918,7 +33129,7 @@ index d7a37a6b..f299d789 100644
  
        result = pvr_pds_coeff_program_create_and_upload(device,
                                                         allocator,
-@@ -3132,6 +3786,16 @@ pvr_graphics_pipeline_compile(struct pvr_device *const device,
+@@ -3132,6 +3795,16 @@ pvr_graphics_pipeline_compile(struct pvr_device *const device,
         * `fragment_state->stage_state.pds_temps_count` appropriately.
         */
        assert(fragment_state->descriptor_state.pds_info.temps_required == 0);
@@ -32935,7 +33146,7 @@ index d7a37a6b..f299d789 100644
     }
  
     result = pvr_pds_vertex_attrib_programs_create_and_upload(
-@@ -3174,6 +3838,7 @@ err_free_vertex_attrib_program:
+@@ -3174,6 +3847,7 @@ err_free_vertex_attrib_program:
        pvr_pds_vertex_attrib_program_destroy(device, allocator, attrib_program);
     }
  err_free_frag_descriptor_program:
@@ -32943,7 +33154,7 @@ index d7a37a6b..f299d789 100644
     pvr_pds_descriptor_program_destroy(device,
                                        allocator,
                                        &fragment_state->descriptor_state);
-@@ -3187,6 +3852,8 @@ err_free_coeff_program:
+@@ -3187,6 +3861,8 @@ err_free_coeff_program:
              fragment_state->pds_coeff_program_buffer);
  err_free_fragment_bo:
     pvr_bo_suballoc_free(fragment_state->shader_bo);
@@ -32952,7 +33163,7 @@ index d7a37a6b..f299d789 100644
  err_free_vertex_bo:
     pvr_bo_suballoc_free(vertex_state->shader_bo);
  err_free_build_context:
-@@ -3291,6 +3958,31 @@ pvr_graphics_pipeline_init(struct pvr_device *device,
+@@ -3291,6 +3967,31 @@ pvr_graphics_pipeline_init(struct pvr_device *device,
                             const VkAllocationCallbacks *allocator,
                             struct pvr_graphics_pipeline *gfx_pipeline)
  {
@@ -32984,7 +33195,7 @@ index d7a37a6b..f299d789 100644
     struct vk_dynamic_graphics_state *const dynamic_state =
        &gfx_pipeline->dynamic_state;
     struct vk_graphics_pipeline_all_state all_state;
-@@ -3387,6 +4079,19 @@ pvr_graphics_pipeline_create(struct pvr_device *device,
+@@ -3387,6 +4088,19 @@ pvr_graphics_pipeline_create(struct pvr_device *device,
     struct pvr_graphics_pipeline *gfx_pipeline;
     VkResult result;
  
@@ -33080,7 +33291,7 @@ index d9915f04..828f34d3 100644
        break;
     }
 diff --git a/src/imagination/vulkan/pvr_arch_queue.c b/src/imagination/vulkan/pvr_arch_queue.c
-index cb6203ea..fd0c38b6 100644
+index cb6203ea..fe67cfc2 100644
 --- a/src/imagination/vulkan/pvr_arch_queue.c
 +++ b/src/imagination/vulkan/pvr_arch_queue.c
 @@ -62,6 +62,7 @@
@@ -33147,7 +33358,45 @@ index cb6203ea..fd0c38b6 100644
     if (result != VK_SUCCESS) {
        vk_sync_destroy(&device->vk, sync);
        return result;
-@@ -473,8 +475,8 @@ static VkResult pvr_process_query_cmd(struct pvr_device *device,
+@@ -449,6 +451,37 @@ static VkResult pvr_process_transfer_cmds(struct pvr_device *device,
+    return result;
+ }
+ 
++static VkResult
++pvr_process_timestamp_cmd(struct pvr_device *device,
++                          struct pvr_queue *queue,
++                          struct pvr_sub_cmd_timestamp *sub_cmd)
++{
++   struct vk_sync *sync;
++   VkResult result;
++
++   result = vk_sync_create(&device->vk,
++                           &device->pdevice->ws->syncobj_type,
++                           0U,
++                           0UL,
++                           &sync);
++   if (result != VK_SUCCESS)
++      return result;
++
++   result = pvr_arch_timestamp_job_submit(
++      queue->query_ctx,
++      sub_cmd,
++      (struct vk_sync_wait){ .sync = queue->next_job_wait_sync[PVR_JOB_TYPE_QUERY] },
++      &(const struct vk_sync_signal){ .sync = sync });
++   if (result != VK_SUCCESS) {
++      vk_sync_destroy(&device->vk, sync);
++      return result;
++   }
++
++   pvr_update_job_syncs(device, queue, sync, PVR_JOB_TYPE_QUERY);
++
++   return result;
++}
++
+ static VkResult pvr_process_query_cmd(struct pvr_device *device,
+                                       struct pvr_queue *queue,
+                                       struct pvr_sub_cmd_compute *sub_cmd)
+@@ -473,8 +506,8 @@ static VkResult pvr_process_query_cmd(struct pvr_device *device,
     result =
        pvr_arch_compute_job_submit(queue->query_ctx,
                                    sub_cmd,
@@ -33158,7 +33407,18 @@ index cb6203ea..fd0c38b6 100644
     if (result != VK_SUCCESS) {
        vk_sync_destroy(&device->vk, sync);
        return result;
-@@ -898,59 +900,11 @@ static VkResult pvr_process_cmd_buffer(struct pvr_device *device,
+@@ -880,6 +913,10 @@ static VkResult pvr_process_cmd_buffer(struct pvr_device *device,
+          result = pvr_process_query_cmd(device, queue, &sub_cmd->compute);
+          break;
+ 
++      case PVR_SUB_CMD_TYPE_TIMESTAMP:
++         result = pvr_process_timestamp_cmd(device, queue, &sub_cmd->timestamp);
++         break;
++
+       case PVR_SUB_CMD_TYPE_EVENT:
+          result = pvr_process_event_cmd(device, queue, &sub_cmd->event);
+          break;
+@@ -898,59 +935,11 @@ static VkResult pvr_process_cmd_buffer(struct pvr_device *device,
     return VK_SUCCESS;
  }
  
@@ -33219,7 +33479,7 @@ index cb6203ea..fd0c38b6 100644
     struct pvr_device *device = queue->device;
     VkResult result;
  
-@@ -977,6 +931,18 @@ static VkResult pvr_process_queue_signals(struct pvr_queue *queue,
+@@ -977,6 +966,18 @@ static VkResult pvr_process_queue_signals(struct pvr_queue *queue,
           };
        }
  
@@ -33238,7 +33498,7 @@ index cb6203ea..fd0c38b6 100644
        result = device->ws->ops->null_job_submit(device->ws,
                                                  signal_waits,
                                                  wait_count,
-@@ -995,7 +961,7 @@ static VkResult pvr_process_queue_waits(struct pvr_queue *queue,
+@@ -995,7 +996,7 @@ static VkResult pvr_process_queue_waits(struct pvr_queue *queue,
     struct pvr_device *device = queue->device;
     VkResult result;
  
@@ -33247,7 +33507,7 @@ index cb6203ea..fd0c38b6 100644
     if (!stage_waits)
        return vk_error(queue, VK_ERROR_OUT_OF_HOST_MEMORY);
  
-@@ -1019,13 +985,27 @@ static VkResult pvr_process_queue_waits(struct pvr_queue *queue,
+@@ -1019,13 +1020,27 @@ static VkResult pvr_process_queue_waits(struct pvr_queue *queue,
        if (!stage_wait_count)
           continue;
  
@@ -33276,7 +33536,7 @@ index cb6203ea..fd0c38b6 100644
  
        next_job_wait_signal_sync = (struct vk_sync_signal){
           .sync = queue->next_job_wait_sync[i],
-@@ -1037,8 +1017,14 @@ static VkResult pvr_process_queue_waits(struct pvr_queue *queue,
+@@ -1037,8 +1052,14 @@ static VkResult pvr_process_queue_waits(struct pvr_queue *queue,
                                                  stage_waits,
                                                  stage_wait_count,
                                                  &next_job_wait_signal_sync);
@@ -33292,7 +33552,7 @@ index cb6203ea..fd0c38b6 100644
     }
  
     STACK_ARRAY_FINISH(stage_waits);
-@@ -1058,10 +1044,6 @@ static VkResult pvr_driver_queue_submit(struct vk_queue *queue,
+@@ -1058,10 +1079,6 @@ static VkResult pvr_driver_queue_submit(struct vk_queue *queue,
     struct pvr_device *device = driver_queue->device;
     VkResult result;
  
@@ -34693,7 +34953,7 @@ index 629c4f81..0c429cf5 100644
                                             size,
                                             alignment,
 diff --git a/src/imagination/vulkan/pvr_cmd_buffer.h b/src/imagination/vulkan/pvr_cmd_buffer.h
-index 0ca8a08f..60fd0460 100644
+index 0ca8a08f..4a5669a8 100644
 --- a/src/imagination/vulkan/pvr_cmd_buffer.h
 +++ b/src/imagination/vulkan/pvr_cmd_buffer.h
 @@ -22,6 +22,8 @@
@@ -34761,7 +35021,27 @@ index 0ca8a08f..60fd0460 100644
     bool wait_on_previous_transfer;
  
     bool has_depth_feedback;
-@@ -386,6 +398,12 @@ struct pvr_ppp_state {
+@@ -253,6 +265,11 @@ struct pvr_sub_cmd_transfer {
+    struct list_head transfer_cmds_priv;
+ };
+ 
++struct pvr_sub_cmd_timestamp {
++   pvr_dev_addr_t timestamp_addr;
++   pvr_dev_addr_t avail_addr;
++};
++
+ struct pvr_sub_cmd_event {
+    enum pvr_event_type type;
+ 
+@@ -301,6 +318,7 @@ struct pvr_sub_cmd {
+       struct pvr_sub_cmd_gfx gfx;
+       struct pvr_sub_cmd_compute compute;
+       struct pvr_sub_cmd_transfer transfer;
++      struct pvr_sub_cmd_timestamp timestamp;
+       struct pvr_sub_cmd_event event;
+    };
+ };
+@@ -386,6 +404,12 @@ struct pvr_ppp_state {
     uint32_t varying_word[2];
  
     uint32_t ppp_control;
@@ -34774,7 +35054,7 @@ index 0ca8a08f..60fd0460 100644
  };
  
  /* Represents a control stream related command that is deferred for execution in
-@@ -423,6 +441,56 @@ struct pvr_push_constants {
+@@ -423,6 +447,56 @@ struct pvr_push_constants {
     bool dirty;
  };
  
@@ -34831,7 +35111,7 @@ index 0ca8a08f..60fd0460 100644
  struct pvr_cmd_buffer_state {
     /* Pipeline binding. */
     const struct pvr_graphics_pipeline *gfx_pipeline;
-@@ -433,6 +501,20 @@ struct pvr_cmd_buffer_state {
+@@ -433,6 +507,20 @@ struct pvr_cmd_buffer_state {
  
     struct pvr_sub_cmd *current_sub_cmd;
  
@@ -34852,7 +35132,7 @@ index 0ca8a08f..60fd0460 100644
     struct pvr_ppp_state ppp_state;
  
     struct ROGUE_TA_STATE_HEADER emit_header;
-@@ -491,6 +573,11 @@ struct pvr_cmd_buffer_state {
+@@ -491,6 +579,11 @@ struct pvr_cmd_buffer_state {
     } pds_shader;
  
     const struct pvr_query_pool *query_pool;
@@ -34864,7 +35144,7 @@ index 0ca8a08f..60fd0460 100644
     bool vis_test_enabled;
     uint32_t vis_reg;
  
-@@ -555,6 +642,9 @@ struct pvr_cmd_buffer {
+@@ -555,6 +648,9 @@ struct pvr_cmd_buffer {
     struct list_head bo_list;
  
     struct list_head sub_cmds;
@@ -34874,7 +35154,7 @@ index 0ca8a08f..60fd0460 100644
  };
  
  VK_DEFINE_HANDLE_CASTS(pvr_cmd_buffer,
-@@ -586,6 +676,11 @@ static inline bool pvr_sub_cmd_gfx_requires_split_submit(
+@@ -586,6 +682,11 @@ static inline bool pvr_sub_cmd_gfx_requires_split_submit(
     return sub_cmd->job.run_frag && sub_cmd->rstate->layers > 1;
  }
  
@@ -34886,7 +35166,7 @@ index 0ca8a08f..60fd0460 100644
  #define PVR_CHECK_COMMAND_BUFFER_BUILDING_STATE(cmd_buffer)                  \
     do {                                                                      \
        struct pvr_cmd_buffer *const _cmd_buffer = (cmd_buffer);               \
-@@ -763,6 +858,18 @@ struct pvr_renderpass_hwsetup_render *PVR_PER_ARCH(pass_info_get_hw_render)(
+@@ -763,6 +864,18 @@ struct pvr_renderpass_hwsetup_render *PVR_PER_ARCH(pass_info_get_hw_render)(
  #   define pvr_arch_pass_info_get_hw_render \
        PVR_PER_ARCH(pass_info_get_hw_render)
  
@@ -34906,10 +35186,18 @@ index 0ca8a08f..60fd0460 100644
  
  #endif /* PVR_CMD_BUFFER_H */
 diff --git a/src/imagination/vulkan/pvr_common.h b/src/imagination/vulkan/pvr_common.h
-index 419323f8..fe19ef32 100644
+index 419323f8..1af16f16 100644
 --- a/src/imagination/vulkan/pvr_common.h
 +++ b/src/imagination/vulkan/pvr_common.h
-@@ -135,7 +135,7 @@ enum pvr_pipeline_stage_bits {
+@@ -86,6 +86,7 @@ enum pvr_sub_cmd_type {
+    PVR_SUB_CMD_TYPE_COMPUTE,
+    PVR_SUB_CMD_TYPE_TRANSFER,
+    PVR_SUB_CMD_TYPE_QUERY,
++   PVR_SUB_CMD_TYPE_TIMESTAMP,
+    PVR_SUB_CMD_TYPE_EVENT,
+ };
+ 
+@@ -135,7 +136,7 @@ enum pvr_pipeline_stage_bits {
     (PVR_PIPELINE_STAGE_ALL_GRAPHICS_BITS | PVR_PIPELINE_STAGE_COMPUTE_BIT | \
      PVR_PIPELINE_STAGE_TRANSFER_BIT)
  
@@ -34918,7 +35206,7 @@ index 419323f8..fe19ef32 100644
  
  /* Warning: Do not define an invalid stage as 0 since other code relies on 0
   * being the first shader stage. This allows for stages to be split or added
-@@ -255,4 +255,10 @@ struct pvr_pds_upload {
+@@ -255,4 +256,10 @@ struct pvr_pds_upload {
  
  VK_DEFINE_NONDISP_HANDLE_CASTS(pvr_event, base, VkEvent, VK_OBJECT_TYPE_EVENT)
  
@@ -35632,10 +35920,10 @@ index 977aa3d3..b01b8e9c 100644
  
  /**
 diff --git a/src/imagination/vulkan/pvr_job_compute.h b/src/imagination/vulkan/pvr_job_compute.h
-index afd9a6ec..c6319ef2 100644
+index afd9a6ec..e87fe619 100644
 --- a/src/imagination/vulkan/pvr_job_compute.h
 +++ b/src/imagination/vulkan/pvr_job_compute.h
-@@ -33,8 +33,8 @@ struct vk_sync;
+@@ -33,9 +33,19 @@ struct vk_sync;
  
  VkResult PVR_PER_ARCH(compute_job_submit)(struct pvr_compute_ctx *ctx,
                                            struct pvr_sub_cmd_compute *sub_cmd,
@@ -35646,6 +35934,17 @@ index afd9a6ec..c6319ef2 100644
  
  #define pvr_arch_compute_job_submit PVR_PER_ARCH(compute_job_submit)
  
++struct pvr_sub_cmd_timestamp;
++
++VkResult PVR_PER_ARCH(timestamp_job_submit)(
++   struct pvr_compute_ctx *ctx,
++   struct pvr_sub_cmd_timestamp *sub_cmd,
++   struct vk_sync_wait wait,
++   const struct vk_sync_signal *signal_sync);
++
++#define pvr_arch_timestamp_job_submit PVR_PER_ARCH(timestamp_job_submit)
++
+ #endif /* PVR_JOB_COMPUTE_H */
 diff --git a/src/imagination/vulkan/pvr_job_render.h b/src/imagination/vulkan/pvr_job_render.h
 index 83203281..fb250b94 100644
 --- a/src/imagination/vulkan/pvr_job_render.h
@@ -35727,7 +36026,7 @@ index 1b52787e..33758bea 100644
  
  VK_DEFINE_NONDISP_HANDLE_CASTS(pvr_render_pass,
 diff --git a/src/imagination/vulkan/pvr_physical_device.c b/src/imagination/vulkan/pvr_physical_device.c
-index 860f43df..d2b172ed 100644
+index 860f43df..3702c7d3 100644
 --- a/src/imagination/vulkan/pvr_physical_device.c
 +++ b/src/imagination/vulkan/pvr_physical_device.c
 @@ -123,9 +123,20 @@ void pvr_physical_device_free_pipeline_cache(
@@ -35768,7 +36067,12 @@ index 860f43df..d2b172ed 100644
        .EXT_vertex_attribute_divisor = true,
        .EXT_zero_initialize_device_memory = true,
  #ifdef PVR_USE_WSI_PLATFORM
-@@ -252,13 +265,22 @@ static void pvr_physical_device_get_supported_features(
+@@ -248,17 +261,26 @@ static void pvr_physical_device_get_supported_features(
+       .geometryShader = false,
+       .tessellationShader = false,
+       .sampleRateShading = true,
+-      .dualSrcBlend = false,
++      .dualSrcBlend = true,
        .logicOp = true,
        .multiDrawIndirect = true,
        .drawIndirectFirstInstance = true,
@@ -36051,8 +36355,9 @@ index 860f43df..d2b172ed 100644
 +       * known-good implementation, reports 128). */
 +      .maxFragmentInputComponents = 128U,
        .maxFragmentOutputAttachments = 4U,
-       .maxFragmentDualSrcAttachments = 0U, /* Requires dualSrcBlend */
+-      .maxFragmentDualSrcAttachments = 0U, /* Requires dualSrcBlend */
 -      .maxFragmentCombinedOutputResources = 4U,
++      .maxFragmentDualSrcAttachments = 1U,
 +      /* Must be at least the sum of maxPerStageDescriptorStorageBuffers (16),
 +       * maxPerStageDescriptorStorageImages (32) and maxColorAttachments (8) = 56; it was 4,
 +       * which is also below maxColorAttachments alone. */
@@ -36091,7 +36396,7 @@ index 860f43df..d2b172ed 100644
        .viewportBoundsRange[0] = -8192.0f,
        .viewportBoundsRange[1] = 8191.0f,
  
-@@ -762,20 +906,41 @@ static bool pvr_physical_device_get_properties(
+@@ -762,24 +906,45 @@ static bool pvr_physical_device_get_properties(
        .maxInterpolationOffset = 0.5f,
        .subPixelInterpolationOffsetBits = 4U,
  
@@ -36146,7 +36451,13 @@ index 860f43df..d2b172ed 100644
 +         VK_SAMPLE_COUNT_1_BIT | VK_SAMPLE_COUNT_2_BIT | VK_SAMPLE_COUNT_4_BIT,
        .storageImageSampleCounts = VK_SAMPLE_COUNT_1_BIT, /* Requires shaderStorageImageMultisample */
        .maxSampleMaskWords = 1U,
-       .timestampComputeAndGraphics = false,
+-      .timestampComputeAndGraphics = false,
+-      .timestampPeriod = 0.0f,
++      .timestampComputeAndGraphics = true,
++      .timestampPeriod = 512.0f,
+ 
+       .maxClipDistances = PVR_MAX_USER_PLANES,
+       .maxCullDistances = PVR_MAX_USER_PLANES,
 @@ -975,6 +1140,18 @@ static bool pvr_physical_device_get_properties(
        .maxCustomBorderColorSamplers =
           get_custom_border_color_samplers(&pdevice->dev_info),
@@ -36222,6 +36533,16 @@ index 860f43df..d2b172ed 100644
     pvr_physical_device_get_supported_extensions(&supported_extensions, instance);
     pvr_physical_device_get_supported_features(&pdevice->dev_info,
                                                &supported_features);
+@@ -1317,7 +1535,8 @@ const static VkQueueFamilyProperties pvr_queue_family_properties = {
+    .queueFlags = VK_QUEUE_COMPUTE_BIT | VK_QUEUE_GRAPHICS_BIT |
+                  VK_QUEUE_TRANSFER_BIT,
+    .queueCount = PVR_MAX_QUEUES,
+-   .timestampValidBits = 0,
++   /* Timestamps are written by the firmware as 64-bit ticks (timestampPeriod ns/tick). */
++   .timestampValidBits = 64,
+    .minImageTransferGranularity = { 1, 1, 1 },
+ };
+ 
 diff --git a/src/imagination/vulkan/pvr_pipeline.h b/src/imagination/vulkan/pvr_pipeline.h
 index 69855dfa..d103cb62 100644
 --- a/src/imagination/vulkan/pvr_pipeline.h
@@ -36291,7 +36612,7 @@ index 69855dfa..d103cb62 100644
  }
  
 diff --git a/src/imagination/vulkan/pvr_query.c b/src/imagination/vulkan/pvr_query.c
-index 42366841..791b7499 100644
+index 42366841..699f38bc 100644
 --- a/src/imagination/vulkan/pvr_query.c
 +++ b/src/imagination/vulkan/pvr_query.c
 @@ -32,6 +32,7 @@
@@ -36302,7 +36623,7 @@ index 42366841..791b7499 100644
  #include "pvr_bo.h"
  #include "pvr_csb.h"
  #include "pvr_device.h"
-@@ -41,23 +42,82 @@
+@@ -41,23 +42,85 @@
  #include "pvr_macros.h"
  #include "pvr_pass.h"
  #include "pvr_physical_device.h"
@@ -36326,6 +36647,9 @@ index 42366841..791b7499 100644
 +      /* {prims written, prims needed} */
 +      return 2u;
 +
++   case VK_QUERY_TYPE_TIMESTAMP:
++      return 1u;
++
 +   default:
 +      break;
 +   }
@@ -36343,7 +36667,7 @@ index 42366841..791b7499 100644
     uint64_t alloc_size;
 -   VkResult result;
 +   uint32_t result_size;
-+
+ 
 +   /* Occlusion queries return 1 result per query. */
 +   pool->result_elem_stride = sizeof(uint32_t);
 +
@@ -36386,14 +36710,14 @@ index 42366841..791b7499 100644
 +                          true,
 +                          &pool->result_buffer);
 +}
- 
++
 +static VkResult pvr_query_pool_setup(struct pvr_device *device,
 +                                     struct pvr_query_pool *pool)
 +{
     /* Vulkan 1.0 supports only occlusion, timestamp, and pipeline statistics
      * query.
      * We don't currently support timestamp queries.
-@@ -66,7 +126,61 @@ VkResult pvr_CreateQueryPool(VkDevice _device,
+@@ -66,7 +129,77 @@ VkResult pvr_CreateQueryPool(VkDevice _device,
      * VkPhysicalDeviceFeatures->pipelineStatisticsQuery = false.
      */
     assert(!device->vk.enabled_features.pipelineStatisticsQuery);
@@ -36407,6 +36731,18 @@ index 42366841..791b7499 100644
 +
 +   case VK_QUERY_TYPE_TRANSFORM_FEEDBACK_STREAM_EXT:
 +      return pvr_xfb_query_pool_setup(device, pool);
++
++   case VK_QUERY_TYPE_TIMESTAMP:
++      /* The firmware writes a 64-bit GPU timestamp per query; the availability
++       * flag lives in the common availability buffer (one u32 per query).
++       */
++      pool->result_elem_stride = sizeof(uint64_t);
++      pool->result_stride = sizeof(uint64_t);
++      return pvr_bo_suballoc(&device->suballoc_general,
++                             (uint64_t)pool->query_count * sizeof(uint64_t),
++                             sizeof(uint64_t),
++                             true,
++                             &pool->result_buffer);
 +
 +   default:
 +      UNREACHABLE("Unsupported query type");
@@ -36439,6 +36775,10 @@ index 42366841..791b7499 100644
 +      pvr_xfb_query_pool_cleanup(pool);
 +      break;
 +
++   case VK_QUERY_TYPE_TIMESTAMP:
++      pvr_bo_suballoc_free(pool->result_buffer);
++      break;
++
 +   default:
 +      break;
 +   }
@@ -36456,7 +36796,7 @@ index 42366841..791b7499 100644
  
     pool = vk_object_alloc(&device->vk,
                            pAllocator,
-@@ -75,20 +189,11 @@ VkResult pvr_CreateQueryPool(VkDevice _device,
+@@ -75,20 +208,11 @@ VkResult pvr_CreateQueryPool(VkDevice _device,
     if (!pool)
        return vk_error(device, VK_ERROR_OUT_OF_HOST_MEMORY);
  
@@ -36480,7 +36820,7 @@ index 42366841..791b7499 100644
     if (result != VK_SUCCESS)
        goto err_free_pool;
  
-@@ -98,14 +203,14 @@ VkResult pvr_CreateQueryPool(VkDevice _device,
+@@ -98,14 +222,14 @@ VkResult pvr_CreateQueryPool(VkDevice _device,
                              false,
                              &pool->availability_buffer);
     if (result != VK_SUCCESS)
@@ -36498,7 +36838,7 @@ index 42366841..791b7499 100644
  
  err_free_pool:
     vk_object_free(&device->vk, pAllocator, pool);
-@@ -124,7 +229,7 @@ void pvr_DestroyQueryPool(VkDevice _device,
+@@ -124,7 +248,7 @@ void pvr_DestroyQueryPool(VkDevice _device,
        return;
  
     pvr_bo_suballoc_free(pool->availability_buffer);
@@ -36507,7 +36847,7 @@ index 42366841..791b7499 100644
  
     vk_object_free(&device->vk, pAllocator, pool);
  }
-@@ -194,6 +299,41 @@ static inline void pvr_write_query_to_buffer(uint8_t *buffer,
+@@ -194,6 +318,41 @@ static inline void pvr_write_query_to_buffer(uint8_t *buffer,
     }
  }
  
@@ -36549,7 +36889,7 @@ index 42366841..791b7499 100644
  VkResult pvr_GetQueryPoolResults(VkDevice _device,
                                   VkQueryPool queryPool,
                                   uint32_t firstQuery,
-@@ -207,8 +347,8 @@ VkResult pvr_GetQueryPoolResults(VkDevice _device,
+@@ -207,8 +366,8 @@ VkResult pvr_GetQueryPoolResults(VkDevice _device,
     VK_FROM_HANDLE(pvr_device, device, _device);
     VG(volatile uint32_t *available =
           pvr_bo_suballoc_get_map_addr(pool->availability_buffer));
@@ -36560,7 +36900,7 @@ index 42366841..791b7499 100644
     const uint32_t core_count = device->pdevice->dev_runtime_info.core_count;
     uint8_t *data = (uint8_t *)pData;
     VkResult result = VK_SUCCESS;
-@@ -229,19 +369,30 @@ VkResult pvr_GetQueryPoolResults(VkDevice _device,
+@@ -229,19 +388,38 @@ VkResult pvr_GetQueryPoolResults(VkDevice _device,
     }
  
     for (uint32_t i = 0; i < queryCount; i++) {
@@ -36589,6 +36929,14 @@ index 42366841..791b7499 100644
 +      case VK_QUERY_TYPE_TRANSFORM_FEEDBACK_STREAM_EXT:
 +         pvr_xfb_query_pool_get_result(device, pool, query_idx, &count);
 +         break;
++
++      case VK_QUERY_TYPE_TIMESTAMP: {
++         const volatile uint64_t *timestamps =
++            pvr_bo_suballoc_get_map_addr(pool->result_buffer);
++
++         count = timestamps[query_idx];
++         break;
++      }
 +
 +      default:
 +         UNREACHABLE("Unsupported query type");
@@ -37648,7 +37996,7 @@ index 666bde89..5af896cd 100644
     pvr_dump_field_u32(&root_ctx, "Frame num", frame_num);
     pvr_dump_field_u32(&root_ctx, "Job num", job_num);
 diff --git a/src/imagination/vulkan/winsys/powervr/pvr_drm.c b/src/imagination/vulkan/winsys/powervr/pvr_drm.c
-index eac0a012..d03ad5fd 100644
+index eac0a012..cd74ce3c 100644
 --- a/src/imagination/vulkan/winsys/powervr/pvr_drm.c
 +++ b/src/imagination/vulkan/winsys/powervr/pvr_drm.c
 @@ -41,6 +41,7 @@
@@ -37673,7 +38021,15 @@ index eac0a012..d03ad5fd 100644
     /* clang-format off */
  #define PVR_QUIRKS(x) \
     x(48545) \
-@@ -670,6 +678,7 @@ VkResult pvr_drm_winsys_create(const int render_fd,
+@@ -413,6 +421,7 @@ static const struct pvr_winsys_ops drm_winsys_ops = {
+    .compute_ctx_create = pvr_drm_winsys_compute_ctx_create,
+    .compute_ctx_destroy = pvr_drm_winsys_compute_ctx_destroy,
+    .compute_submit = pvr_drm_winsys_compute_submit,
++   .timestamp_submit = pvr_drm_winsys_timestamp_submit,
+    .transfer_ctx_create = pvr_drm_winsys_transfer_ctx_create,
+    .transfer_ctx_destroy = pvr_drm_winsys_transfer_ctx_destroy,
+    .transfer_submit = pvr_drm_winsys_transfer_submit,
+@@ -670,6 +679,7 @@ VkResult pvr_drm_winsys_create(const int render_fd,
  
     struct pvr_drm_winsys *drm_ws;
     VkResult result;
@@ -37681,7 +38037,7 @@ index eac0a012..d03ad5fd 100644
     int err;
  
     drm_ws =
-@@ -689,7 +698,21 @@ VkResult pvr_drm_winsys_create(const int render_fd,
+@@ -689,7 +699,21 @@ VkResult pvr_drm_winsys_create(const int render_fd,
  
     drm_ws->base.syncobj_type = vk_drm_syncobj_get_type(render_fd);
     drm_ws->base.sync_types[0] = &drm_ws->base.syncobj_type;
@@ -37762,7 +38118,7 @@ index 932ef483..30a257c4 100644
 +
  #endif /* PVR_DRM_JOB_COMMON_H */
 diff --git a/src/imagination/vulkan/winsys/powervr/pvr_drm_job_compute.c b/src/imagination/vulkan/winsys/powervr/pvr_drm_job_compute.c
-index b25c66f2..9aeba50e 100644
+index b25c66f2..e4cbd844 100644
 --- a/src/imagination/vulkan/winsys/powervr/pvr_drm_job_compute.c
 +++ b/src/imagination/vulkan/winsys/powervr/pvr_drm_job_compute.c
 @@ -170,7 +170,7 @@ VkResult pvr_drm_winsys_compute_submit(
@@ -37810,15 +38166,84 @@ index b25c66f2..9aeba50e 100644
     }
  
     /* Returns VK_ERROR_OUT_OF_DEVICE_MEMORY to match pvrsrv. */
+@@ -221,3 +213,61 @@ VkResult pvr_drm_winsys_compute_submit(
+                      VK_ERROR_OUT_OF_DEVICE_MEMORY,
+                      "Failed to submit compute job");
+ }
++
++VkResult pvr_drm_winsys_timestamp_submit(
++   const struct pvr_winsys_compute_ctx *ctx,
++   pvr_dev_addr_t timestamp_addr,
++   pvr_dev_addr_t avail_addr,
++   struct vk_sync_wait wait,
++   const struct vk_sync_signal *signal_sync)
++{
++   const struct pvr_drm_winsys *drm_ws = to_pvr_drm_winsys(ctx->ws);
++   const struct pvr_drm_winsys_compute_ctx *drm_ctx =
++      to_pvr_drm_winsys_compute_ctx(ctx);
++
++   /* Client stream layout: the u32 length + u32 padding header every client
++    * stream starts with (the kernel parses these before the command fields),
++    * then the firmware payload: timestamp destination followed by its
++    * availability flag, both device virtual addresses.
++    */
++   struct {
++      __u32 stream_len;
++      __u32 padding;
++      __u64 timestamp_addr;
++      __u64 avail_addr;
++   } cmd = {
++      .stream_len = sizeof(cmd),
++      .timestamp_addr = timestamp_addr.addr,
++      .avail_addr = avail_addr.addr,
++   };
++   struct drm_pvr_sync_op sync_ops[2];
++   struct drm_pvr_job job_args = {
++      .type = DRM_PVR_JOB_TYPE_TIMESTAMP,
++      .context_handle = drm_ctx->handle,
++      .cmd_stream = (__u64)(uintptr_t)&cmd,
++      .cmd_stream_len = sizeof(cmd),
++      .flags = 0,
++      .sync_ops = DRM_PVR_OBJ_ARRAY(0, sync_ops),
++   };
++   struct drm_pvr_ioctl_submit_jobs_args args = {
++      .jobs = DRM_PVR_OBJ_ARRAY(1, &job_args),
++   };
++
++   if (wait.sync) {
++      pvr_drm_sync_op_init(&sync_ops[job_args.sync_ops.count++], wait.sync,
++                           DRM_PVR_SYNC_OP_FLAG_WAIT, wait.wait_value);
++   }
++
++   if (signal_sync && signal_sync->sync) {
++      pvr_drm_sync_op_init(&sync_ops[job_args.sync_ops.count++],
++                           signal_sync->sync,
++                           DRM_PVR_SYNC_OP_FLAG_SIGNAL,
++                           signal_sync->signal_value);
++   }
++
++   return pvr_ioctlf(drm_ws->base.render_fd,
++                     DRM_IOCTL_PVR_SUBMIT_JOBS,
++                     &args,
++                     VK_ERROR_OUT_OF_DEVICE_MEMORY,
++                     "Failed to submit timestamp job");
++}
 diff --git a/src/imagination/vulkan/winsys/powervr/pvr_drm_job_compute.h b/src/imagination/vulkan/winsys/powervr/pvr_drm_job_compute.h
-index 641b1d17..096526b2 100644
+index 641b1d17..c491bdc5 100644
 --- a/src/imagination/vulkan/winsys/powervr/pvr_drm_job_compute.h
 +++ b/src/imagination/vulkan/winsys/powervr/pvr_drm_job_compute.h
-@@ -48,6 +48,6 @@ VkResult pvr_drm_winsys_compute_submit(
+@@ -48,6 +48,13 @@ VkResult pvr_drm_winsys_compute_submit(
     const struct pvr_winsys_compute_ctx *ctx,
     const struct pvr_winsys_compute_submit_info *submit_info,
     const struct pvr_device_info *dev_info,
 -   struct vk_sync *signal_sync);
++   const struct vk_sync_signal *signal_sync);
++
++VkResult pvr_drm_winsys_timestamp_submit(
++   const struct pvr_winsys_compute_ctx *ctx,
++   pvr_dev_addr_t timestamp_addr,
++   pvr_dev_addr_t avail_addr,
++   struct vk_sync_wait wait,
 +   const struct vk_sync_signal *signal_sync);
  
  #endif /* PVR_DRM_JOB_COMPUTE_H */
@@ -38014,7 +38439,7 @@ index f6ea0ab8..5d5d4f32 100644
  
  #endif /* PVR_DRM_JOB_TRANSFER_H */
 diff --git a/src/imagination/vulkan/winsys/pvr_winsys.h b/src/imagination/vulkan/winsys/pvr_winsys.h
-index 90b22924..03a69d3c 100644
+index 90b22924..dc8b7ec4 100644
 --- a/src/imagination/vulkan/winsys/pvr_winsys.h
 +++ b/src/imagination/vulkan/winsys/pvr_winsys.h
 @@ -102,6 +102,18 @@ enum pvr_winsys_bo_type {
@@ -38083,16 +38508,25 @@ index 90b22924..03a69d3c 100644
  
     VkResult (*compute_ctx_create)(
        struct pvr_winsys *ws,
-@@ -434,7 +446,7 @@ struct pvr_winsys_ops {
+@@ -434,7 +446,16 @@ struct pvr_winsys_ops {
        const struct pvr_winsys_compute_ctx *ctx,
        const struct pvr_winsys_compute_submit_info *submit_info,
        const struct pvr_device_info *dev_info,
 -      struct vk_sync *signal_sync);
 +      const struct vk_sync_signal *signal_sync);
++   /* Optional: writes a GPU timestamp (and its availability flag) through a
++    * firmware job on the compute context. NULL means unsupported (vendor stack).
++    */
++   VkResult (*timestamp_submit)(
++      const struct pvr_winsys_compute_ctx *ctx,
++      pvr_dev_addr_t timestamp_addr,
++      pvr_dev_addr_t avail_addr,
++      struct vk_sync_wait wait,
++      const struct vk_sync_signal *signal_sync);
  
     VkResult (*transfer_ctx_create)(
        struct pvr_winsys *ws,
-@@ -445,7 +457,7 @@ struct pvr_winsys_ops {
+@@ -445,7 +466,7 @@ struct pvr_winsys_ops {
        const struct pvr_winsys_transfer_ctx *ctx,
        const struct pvr_winsys_transfer_submit_info *submit_info,
        const struct pvr_device_info *dev_info,

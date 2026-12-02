@@ -1,0 +1,15 @@
+[Unit]
+Description=Open-stack boot health check (PR13 obj1: verifies chosen boot; open failure reboots to fallback)
+# Wanted/ordered by graphical.target itself: ordering After=graphical.target together with
+# WantedBy=multi-user.target creates a target ordering cycle and systemd silently drops the job.
+After=graphical.target
+Wants=
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/open-health-check.sh
+Nice=19
+TimeoutStartSec=120
+
+[Install]
+WantedBy=graphical.target

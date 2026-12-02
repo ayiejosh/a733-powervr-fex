@@ -1,0 +1,9 @@
+#!/bin/sh
+# Runs one NBG model on the NPU with a raw input tensor.
+[ "$#" -eq 2 ] || { echo "usage: npu-infer model.nb input.dat" >&2; exit 2; }
+cfg=$(mktemp)
+printf '[network]\n%s\n[input]\n%s\n' "$1" "$2" > "$cfg"
+/usr/bin/vpm_run -s "$cfg" -l "${LOOPS:-1}"
+rc=$?
+rm -f "$cfg"
+exit $rc

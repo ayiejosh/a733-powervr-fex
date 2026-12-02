@@ -1,5 +1,12 @@
 # Vendor parity status (2026-10-26, end of goal round 4)
 
+> **Update 2026-11-04:** the numbers below are the 2026-10-26 snapshot. Current same-resolution
+> desktop measurement (1280x960, both stacks, screenshots checked) is in
+> `tools/desktop-bench/README.md`: Chromium WebGL 43.8-45.6 fps on the open stack vs no WebGL context
+> on the vendor, Firefox WebGL correct vs wrong picture, glmark2 windowed 495-526 vs 297. Three-stack
+> GL benchmark (bench31, 2026-11-02, one session): native `pvr_native` 833/831, zink 781/781, vendor
+> 1211/1199. The sections below stay as the dated record.
+
 Same board, same workloads. "Parity" = open stack within run-to-run noise of the vendor stack.
 
 ## 1. Vulkan: open driver vs vendor Vulkan - PARITY (near)

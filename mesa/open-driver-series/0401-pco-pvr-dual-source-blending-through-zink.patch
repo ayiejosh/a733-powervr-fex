@@ -1,0 +1,91 @@
+From f7b59cb2bbfe055177cd27d637671655b207d16c Mon Sep 17 00:00:00 2001
+From: ayiejosh <132535860+ayiejosh@users.noreply.github.com>
+Date: Wed, 4 Nov 2026 19:55:33 +0800
+Subject: [PATCH] pco/pvr: dual-source blending through zink (pvr Vulkan
+ dualSrcBlend, index-aware outputs)
+
+Advertise dualSrcBlend/maxFragmentDualSrcAttachments=1 in the pvr Vulkan driver, give pco the dual-source fragment-output io option so nir_lower_io keeps the secondary colour as a FRAG_RESULT_DUAL_SRC_BLEND store for nir_lower_blend (src1) instead of collapsing it into the primary location, and make the fragment output lookup pick the index-0 variable. Verified with tools/verify/dualblend_test: GL_ARB_blend_func_extended present; blend off writes out0, SRC1_COLOR/ZERO = src0*src1, SRC_COLOR/ZERO = src0^2; native run-all 27/27 ALL GROUPS PASS, Vulkan gate 44/44.
+---
+ src/imagination/pco/pco_nir.c                |  2 +-
+ src/imagination/vulkan/pvr_arch_pipeline.c   | 15 ++++++++++++---
+ src/imagination/vulkan/pvr_physical_device.c |  4 ++--
+ 3 files changed, 15 insertions(+), 6 deletions(-)
+
+diff --git a/src/imagination/pco/pco_nir.c b/src/imagination/pco/pco_nir.c
+index 01576acf..2b119203 100644
+--- a/src/imagination/pco/pco_nir.c
++++ b/src/imagination/pco/pco_nir.c
+@@ -87,7 +87,7 @@ static const nir_shader_compiler_options nir_options = {
+    .max_unroll_iterations = 128,
+    .max_samples = 4,
+ 
+-   .io_options = nir_io_vectorizer_ignores_types,
++   .io_options = nir_io_vectorizer_ignores_types | nir_io_use_frag_result_dual_src_blend,
+ };
+ 
+ /**
+diff --git a/src/imagination/vulkan/pvr_arch_pipeline.c b/src/imagination/vulkan/pvr_arch_pipeline.c
+index f299d789..ca1be9ab 100644
+--- a/src/imagination/vulkan/pvr_arch_pipeline.c
++++ b/src/imagination/vulkan/pvr_arch_pipeline.c
+@@ -2178,6 +2178,16 @@ pvr_init_fs_outputs(pco_data *data,
+    }
+ }
+ 
++static nir_variable *
++pvr_find_frag_output(nir_shader *nir, gl_frag_result location)
++{
++   nir_foreach_variable_with_modes(var, nir, nir_var_shader_out) {
++      if (var->data.location == location && var->data.index == 0)
++         return var;
++   }
++   return NULL;
++}
++
+ static void pvr_init_fs_outputs_mrt(pco_data *data,
+                                     const struct vk_render_pass_state *rp,
+                                     const struct usc_mrt_setup *setup)
+@@ -2232,7 +2242,7 @@ pvr_setup_fs_outputs(pco_data *data,
+       if (idx == VK_ATTACHMENT_UNUSED)
+          continue;
+ 
+-      var = nir_find_variable_with_location(nir, nir_var_shader_out, location);
++      var = pvr_find_frag_output(nir, location);
+       if (!var)
+          continue;
+ 
+@@ -2255,8 +2265,7 @@ pvr_setup_fs_outputs(pco_data *data,
+       const struct usc_mrt_resource *mrt_resource =
+          &hw_subpass->setup.mrt_resources[hw_subpass->z_replicate];
+       gl_frag_result location = FRAG_RESULT_DATA0 + u;
+-      nir_variable *var =
+-         nir_find_variable_with_location(nir, nir_var_shader_out, location);
++      nir_variable *var = pvr_find_frag_output(nir, location);
+       if (var) {
+          bool tile_buffer = fs->output_tile_buffers & BITFIELD_BIT(u);
+ 
+diff --git a/src/imagination/vulkan/pvr_physical_device.c b/src/imagination/vulkan/pvr_physical_device.c
+index d2b172ed..831a1af8 100644
+--- a/src/imagination/vulkan/pvr_physical_device.c
++++ b/src/imagination/vulkan/pvr_physical_device.c
+@@ -261,7 +261,7 @@ static void pvr_physical_device_get_supported_features(
+       .geometryShader = false,
+       .tessellationShader = false,
+       .sampleRateShading = true,
+-      .dualSrcBlend = false,
++      .dualSrcBlend = true,
+       .logicOp = true,
+       .multiDrawIndirect = true,
+       .drawIndirectFirstInstance = true,
+@@ -846,7 +846,7 @@ static bool pvr_physical_device_get_properties(
+        * known-good implementation, reports 128). */
+       .maxFragmentInputComponents = 128U,
+       .maxFragmentOutputAttachments = 4U,
+-      .maxFragmentDualSrcAttachments = 0U, /* Requires dualSrcBlend */
++      .maxFragmentDualSrcAttachments = 1U,
+       /* Must be at least the sum of maxPerStageDescriptorStorageBuffers (16),
+        * maxPerStageDescriptorStorageImages (32) and maxColorAttachments (8) = 56; it was 4,
+        * which is also below maxColorAttachments alone. */
+-- 
+2.47.3
+
