@@ -1602,3 +1602,10 @@ Added powervr-pm-on.service (After=sysinit, Before=display-manager) to set
 /sys/bus/platform/devices/1800000.gpu/power/control=on before KWin starts, matching the known workaround
 for the open drm/imagination recovery bug after runtime power-off. It does not recover an already wedged
 session; validation requires the next cold boot. Old udev-only rule was removed.
+
+## Negative result: early GPU power-on does not prevent the wedge (2026-12-03 00:20)
+
+powervr-pm-on.service set power/control=on before KWin, but a compositor restart with control=on still gave
+glmark2-wayland 52 (same as wedged). The open-driver wedging is not prevented by merely keeping the GPU
+powered; the reported fix is a kernel drm/imagination recovery backport. Service removed; GPU PM back to
+auto. A cold power cycle remains the only known reset for the current stuck state.
