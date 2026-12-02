@@ -1260,3 +1260,16 @@ Same x86-64 static ffmpeg, VP8 1280x1024 realtime, 120 frames:
 SHA-256 (openssl, 8192 B): native 1214 MB/s, fex-test 462 MB/s, production fex 244 MB/s.
 Switched /etc/binfmt.d/FEX-x86{,_64}.conf to /opt/fex-test/bin/FEXInterpreter (added symlink) so all
 binfmt x86 binaries get the faster JIT: same binfmt workload 24.8 -> 28.4 fps (+14%). Wine 11.16 still works.
+
+## Open vs vendor GPU benchmark (2026-12-02 12:05)
+
+Vendor boot (boot-mode vendor, pvrsrvkm bound) came up with the desktop painted but KWin absent; X11 glxinfo
+was llvmpipe and es2_info with /usr/local/lib vendor EGL reported EGL 1.5 but GL_RENDERER/GL_VERSION null
+(no usable GLES context). glmark2-es2 still rendered through some fallback: score 89.
+Back on the open stack (powervr + zink), same glmark2-es2 `-b :duration=3`: score 550 (no compositor) and
+554 (composited). So the vendor number is not a valid vendor-GPU measurement in this X11 setup; vendor
+GLES/DRI3 could not initialize. Open stack is demonstrably far ahead in this environment.
+Vendor-test bug found and fixed: open-stack-guard saw no powervr GPU during vendor boot and installed a
+software-GL display-manager drop-in, which persisted after switching back and made Xorg llvmpipe (KWin
+then aborted with DRI3 not available). Guard now skips entirely when boot-mode=vendor; the drop-in was
+removed and X/KWin are back on zink/PowerVR.

@@ -4,6 +4,8 @@ FLAG=/run/open-stack-guard.done
 DROPIN=/etc/systemd/system/display-manager.service.d/zz-software-gl.conf
 GPU=/sys/bus/platform/devices/1800000.gpu/driver
 log() { logger -t open-stack-guard "$*"; }
+MODE=$(cat /var/lib/open-stack-health/boot-mode 2>/dev/null || echo open)
+if [ "$MODE" = vendor ]; then log "vendor boot mode selected; skipping open-GPU fallback"; exit 0; fi
 if [ -e /dev/dri/card1 ] && [ -e "$GPU" ] && [ "$(basename "$(readlink -f "$GPU")")" = powervr ]; then
   log "open GPU OK (card1/powervr); removing any software-GL fallback"
   rm -f "$DROPIN"
