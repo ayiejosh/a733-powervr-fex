@@ -1211,3 +1211,13 @@ Verified the jon FIFO carries real PCM (4 s capture: 779520 bytes, peak 19556, 3
 matching 48 kHz stereo s16le.
 Network step 1 result from client stats: selected pair moved to LAN IPv4; freezes dropped 47.4 s -> 10.9 s.
 Encoder remains the second limit (~8 fps VP9 at 1280x1024 under FEX).
+
+## Step 3: native CRD virtual session at 1024x768 (2026-12-02 11:05)
+
+The stock launcher supports a virtual X session via CHROME_REMOTE_DESKTOP_USE_XVFB=1 and
+CHROME_REMOTE_DESKTOP_DEFAULT_DESKTOP_SIZES. With /proc,/sys,/dev bind-mounted into the FEX rootfs
+(psutil needs them) it runs as a child process without systemd inside the guest:
+  chrome-remote-desktop --start --foreground --child-process --new-session
+Result for ayie0690: Xvfb :20 at 1024x768x24, launcher-managed session (openbox/xterm), its own
+PipeWire/wireplumber/audio pipe, host ready (JID 83ad00fa...). jon keeps the direct :0 path.
+Services: crd-virt-mounts, crd-virtual-acct2 enabled; crd-mirror-x0-acct2 and crd-audio-acct2 disabled.

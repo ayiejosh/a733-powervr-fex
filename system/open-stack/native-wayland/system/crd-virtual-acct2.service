@@ -1,0 +1,19 @@
+[Unit]
+Description=Native CRD virtual Xvfb session (ayie0690, 1024x768)
+After=crd-virt-mounts.service display-manager.service
+Requires=crd-virt-mounts.service
+[Service]
+Type=simple
+User=radxa
+Group=radxa
+Environment=FEX_ROOTFS=/home/radxa/crd-rootfs
+Environment=HOME=/home/radxa/crd-rootfs/home/crd/acct2
+Environment=USER=crd
+Environment=XDG_RUNTIME_DIR=/tmp/fexrun-acct2
+Environment=CHROME_REMOTE_DESKTOP_USE_XVFB=1
+Environment=CHROME_REMOTE_DESKTOP_DEFAULT_DESKTOP_SIZES=1024x768,1024x768
+ExecStart=/opt/fex-test/bin/FEX /home/radxa/crd-rootfs/usr/bin/python3 /home/radxa/crd-rootfs/opt/google/chrome-remote-desktop/chrome-remote-desktop --start --foreground --child-process --new-session
+Restart=always
+RestartSec=8
+[Install]
+WantedBy=graphical.target
