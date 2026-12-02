@@ -1709,3 +1709,11 @@ Ran /home/radxa/ai-sdk/examples/yolov5/model/v3/yolov5.nb via vpm_run with dog_6
 input 640x640x3 NHWC quant uint8, profile inference 25809-25848us (~25.8ms, ~39 inferences/s), ret=0.
 Small network (vpm_run operator v3) was 2.77ms. NPU is usable through the installed npu-runtime; the AI SDK
 example itself needs OpenCV/viplite headers not installed, so vpm_run is the simplest driver.
+
+## Camera/ISP evaluation + VPU/NPU CLI helpers (2026-12-03 02:40)
+
+Camera: VIN modules are shipped (vin_v4l2.ko, vin_io.ko) but there are no camera/vin/isp nodes under
+/proc/device-tree and loading the modules produced no /dev/video*; no sensor node found. Camera remains
+unavailable without hardware/overlay support.
+Added /usr/local/bin/vpu-transcode (omxh264dec -> omxh264videoenc; verified output) and
+/usr/local/bin/npu-infer (writes a vpm_run sample and runs any .nb model; yolov5s 25.9ms, ret=0 without root).
