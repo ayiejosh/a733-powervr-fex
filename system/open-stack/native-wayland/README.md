@@ -1297,3 +1297,15 @@ tools, so no binfmt fallback is wired (same ELF magic, no conditional dispatch).
 desktop, glxgears >=45 fps, Vulkan open ICD, FEX execution, box64 execution, PipeWire sink, all CRD/audio/
 watchdog units, signed integrity, zero failed units. Result: 16/16 PASS (glxgears 60.2). Weekly timer
 enabled; script and units added to the signed manifest (33 entries).
+
+## Boot round 3 + clean/secure + disk reclaim (2026-12-02 12:40)
+
+- Disabled NetworkManager-wait-online: userspace boot 14.2 s -> 11.8 s, graphical at 7.8 s; CRD hosts still
+  start and reach "Host ready", no fallback, smoke 16/16.
+- Remaining blame: cloudflared-vm 5.1 s (tunnel for remote access, kept), boot-session-check 3.9 s,
+  upower 2.5 s, open-driver-select 2.2 s.
+- Clean/secure audit: no unexpected setuid/setgid in /usr/local or /opt; host configs and integrity key are
+  0600; no system world-writable files (only user project/FEX telemetry files).
+- Disk: /var/log journal was 1.9 GB; vacuumed to 133 MB and capped journald (SystemMaxUse=200M,
+  RuntimeMaxUse=64M). /var/log 1.9 GB -> 171 MB, root fs 81% -> 80% (24 GB free).
+- Signed manifest extended to 34 entries (journald config).
