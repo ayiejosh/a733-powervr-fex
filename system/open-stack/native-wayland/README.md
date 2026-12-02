@@ -1523,3 +1523,11 @@ session restarts. Performance with HDR on (1280x1024):
   scanout path, not wide gamut.
 Next: either optimize KWin's HDR color path (e.g. KMS color offload, which needs standard driver color
 properties) or gate HDR as an opt-in mode until the driver exposes a color pipeline.
+
+## HDR toggle + performance measurement caveat (2026-12-02 23:00)
+
+Added /usr/local/bin/open-stack-hdr on|off|status (tools/open-stack-hdr.sh) for HDR+WCG toggling.
+HDR/WCG are persisted true in kwinoutputconfig.json. After the repeated compositor restarts used for the
+patched-KWin tests, the session entered the known stuck PowerVR present state: even SDR measured 18.6 fps
+at 1280x1024, so the 41.8/55.4 HDR numbers are not a clean baseline. A cold power cycle is required before
+any performance verdict; Toggle remains for on-demand HDR in the meantime.
