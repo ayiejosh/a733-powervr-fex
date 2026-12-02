@@ -1,0 +1,87 @@
+diff -ruN kwin-6.3.6/src/backends/drm/drm_connector.cpp kwin-hdr/src/backends/drm/drm_connector.cpp
+--- kwin-6.3.6/src/backends/drm/drm_connector.cpp	2026-12-02 21:40:45.000000000 +0800
++++ kwin-hdr/src/backends/drm/drm_connector.cpp	2026-12-02 21:42:22.867173445 +0800
+@@ -146,6 +146,8 @@
+                                                             QByteArrayLiteral("BT2020_RGB"),
+                                                             QByteArrayLiteral("BT2020_YCC"),
+                                                         })
++    , dynamicRange(this, QByteArrayLiteral("dynamicrange"))
++    , pixelFormat(this, QByteArrayLiteral("pixelformat"))
+     , path(this, QByteArrayLiteral("PATH"))
+ {
+ }
+@@ -262,6 +264,8 @@
+     hdrMetadata.update(props);
+     scalingMode.update(props);
+     colorspace.update(props);
++    dynamicRange.update(props);
++    pixelFormat.update(props);
+     path.update(props);
+ 
+     if (gpu()->atomicModeSetting() && !crtcId.isValid()) {
+diff -ruN kwin-6.3.6/src/backends/drm/drm_connector.h kwin-hdr/src/backends/drm/drm_connector.h
+--- kwin-6.3.6/src/backends/drm/drm_connector.h	2025-07-08 19:45:08.000000000 +0800
++++ kwin-hdr/src/backends/drm/drm_connector.h	2026-12-02 21:42:22.867173445 +0800
+@@ -134,6 +134,8 @@
+     DrmProperty hdrMetadata;
+     DrmEnumProperty<ScalingMode> scalingMode;
+     DrmEnumProperty<Colorspace> colorspace;
++    DrmProperty dynamicRange;
++    DrmProperty pixelFormat;
+     DrmProperty path;
+ 
+     static DrmContentType kwinToDrmContentType(ContentType type);
+diff -ruN kwin-6.3.6/src/backends/drm/drm_output.cpp kwin-hdr/src/backends/drm/drm_output.cpp
+--- kwin-6.3.6/src/backends/drm/drm_output.cpp	2026-12-02 21:40:45.000000000 +0800
++++ kwin-hdr/src/backends/drm/drm_output.cpp	2026-12-02 21:42:22.867173445 +0800
+@@ -262,7 +262,8 @@
+     if (m_connector->broadcastRGB.isValid()) {
+         capabilities |= Capability::RgbRange;
+     }
+-    if (m_connector->colorspace.isValid() && (m_connector->colorspace.hasEnum(DrmConnector::Colorspace::BT2020_RGB) || m_connector->colorspace.hasEnum(DrmConnector::Colorspace::BT2020_YCC)) && m_connector->edid()->supportsBT2020()) {
++    const bool customColor = m_connector->dynamicRange.isValid() && m_connector->pixelFormat.isValid();
++    if ((m_connector->colorspace.isValid() || customColor) && (customColor || m_connector->colorspace.hasEnum(DrmConnector::Colorspace::BT2020_RGB) || m_connector->colorspace.hasEnum(DrmConnector::Colorspace::BT2020_YCC)) && m_connector->edid()->supportsBT2020()) {
+         bool allowColorspace = true;
+         if (m_gpu->isI915()) {
+             allowColorspace &= s_allowColorspaceIntel || linuxKernelVersion() >= Version(6, 11);
+@@ -273,7 +274,7 @@
+             capabilities |= Capability::WideColorGamut;
+         }
+     }
+-    if (m_connector->hdrMetadata.isValid() && m_connector->edid()->supportsPQ() && (capabilities & Capability::WideColorGamut)) {
++    if ((m_connector->hdrMetadata.isValid() || customColor) && m_connector->edid()->supportsPQ() && (capabilities & Capability::WideColorGamut)) {
+         capabilities |= Capability::HighDynamicRange;
+     }
+     if (m_connector->isInternal()) {
+diff -ruN kwin-6.3.6/src/backends/drm/drm_pipeline.cpp kwin-hdr/src/backends/drm/drm_pipeline.cpp
+--- kwin-6.3.6/src/backends/drm/drm_pipeline.cpp	2026-12-02 21:40:45.000000000 +0800
++++ kwin-hdr/src/backends/drm/drm_pipeline.cpp	2026-12-02 22:32:13.715591526 +0800
+@@ -299,16 +299,26 @@
+     }
+     if (m_connector->hdrMetadata.isValid()) {
+         commit->addBlob(m_connector->hdrMetadata, createHdrMetadata(m_pending.hdr ? TransferFunction::PerceptualQuantizer : TransferFunction::gamma22));
++    } else if (m_connector->dynamicRange.isValid()) {
++        commit->addProperty(m_connector->dynamicRange, m_pending.hdr ? 2 : 1);
++        if (m_pending.hdr && !m_pending.wcg && m_connector->pixelFormat.isValid()) {
++            commit->addProperty(m_connector->pixelFormat, 16);
++        }
+     } else if (m_pending.hdr) {
+         return false;
+     }
+     if (m_pending.wcg) {
+-        if (!m_connector->colorspace.isValid() || !m_connector->colorspace.hasEnum(DrmConnector::Colorspace::BT2020_RGB)) {
++        if (m_connector->colorspace.isValid() && m_connector->colorspace.hasEnum(DrmConnector::Colorspace::BT2020_RGB)) {
++            commit->addEnum(m_connector->colorspace, DrmConnector::Colorspace::BT2020_RGB);
++        } else if (m_connector->pixelFormat.isValid()) {
++            commit->addProperty(m_connector->pixelFormat, 16);
++        } else {
+             return false;
+         }
+-        commit->addEnum(m_connector->colorspace, DrmConnector::Colorspace::BT2020_RGB);
+     } else if (m_connector->colorspace.isValid()) {
+         commit->addEnum(m_connector->colorspace, DrmConnector::Colorspace::Default);
++    } else if (m_connector->pixelFormat.isValid()) {
++        commit->addProperty(m_connector->pixelFormat, 1);
+     }
+     if (m_connector->scalingMode.isValid()) {
+         if (s_forceScalingMode.has_value()) {

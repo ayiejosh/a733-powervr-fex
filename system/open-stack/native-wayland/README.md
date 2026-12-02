@@ -1498,3 +1498,13 @@ Result: enabling HDR still fails - KWin's atomic config apply rejects the output
 is not production-ready; the clean path is adding the standard properties in the display driver (built-in,
 so a kernel rebuild) or debugging KWin's atomic state translation. Normal Wayland session restored
 (output enabled, HDR incapable), no shim loaded.
+
+## HDR enabled on open stack via patched KWin (2026-12-02 22:35)
+
+Built KWin 6.3.6 (Debian source) with a minimal patch (tools/kwin-hdr-custom-props.patch) that:
+- exposes HDR/WCG capability when only sunxi dynamicrange/pixelformat exist,
+- programs dynamicrange=2 (HDR10) and pixelformat=16 (1<<4, RGB888_10BITS bitmask) on the primary plane.
+Result: kscreen-doctor reports HDR and WCG enabled; driver readback dynamicrange=2, pixelformat=64 (driver-selected);
+toggling HDR off restores dynamicrange=1, pixelformat=1. Xwayland glxgears 55.4 fps with HDR (58 without);
+glmark2-wayland 242 with HDR vs 509 without, so the HDR color path costs performance and needs optimization.
+Installed over system KWin; backup binaries in /home/radxa/kwin-backup; rollback via apt reinstall kwin-wayland/kwin-common.
