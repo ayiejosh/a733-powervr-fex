@@ -1221,3 +1221,13 @@ CHROME_REMOTE_DESKTOP_DEFAULT_DESKTOP_SIZES. With /proc,/sys,/dev bind-mounted i
 Result for ayie0690: Xvfb :20 at 1024x768x24, launcher-managed session (openbox/xterm), its own
 PipeWire/wireplumber/audio pipe, host ready (JID 83ad00fa...). jon keeps the direct :0 path.
 Services: crd-virt-mounts, crd-virtual-acct2 enabled; crd-mirror-x0-acct2 and crd-audio-acct2 disabled.
+
+## Reverted: FEX Xvfb virtual session is not viable (2026-12-02 11:12)
+
+Attempted the stock CRD virtual session (CHROME_REMOTE_DESKTOP_USE_XVFB=1, 1024x768). The launcher started
+Xvfb :20 and the session, but Xvfb (x86 under FEX) crashes on client connection ("Fatal server error",
+SendErrorToClient), so the session never painted - the ayie desktop was blank.
+Lesson: verify the painted framebuffer before claiming a session works (screenshot/X root check), not just
+"Host ready".
+Reverted ayie to the working direct :0 host; verified desktop is 99% painted and both hosts ready.
+Virtual-session services removed; kernel bind mounts into the rootfs unmounted.
