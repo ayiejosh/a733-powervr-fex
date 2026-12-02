@@ -1282,3 +1282,11 @@ scripts, audio/watchdog/guard units, boot scripts, sysctl, Chromium flag, guard 
 RSA-2048 key under /etc/open-stack (key 600 root, public 644). `open-stack-integrity.timer` verifies daily.
 Verified: altering the list -> SIGNATURE INVALID + mismatch; appending a line to a tracked file -> hash
 mismatch; restoring -> integrity OK (30 entries).
+
+## box64 vs FEX compatibility matrix (2026-12-02 12:26)
+
+On the FEX rootfs binaries: box64 0.4.4 (AVX/AVX2 off) runs ls, grep, sed, python3; fails openssl
+(global symbol EVP_RAND_free mismatch) and cannot resolve sqlite3's rootfs library ("File is not found").
+FEX (fex-test) runs ls, python3 and openssl correctly. box64 also segfaults on the static ffmpeg VP8
+workload while FEX completes it. Conclusion: FEX remains the primary translator; box64 only covers simple
+tools, so no binfmt fallback is wired (same ELF magic, no conditional dispatch).
