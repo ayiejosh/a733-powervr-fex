@@ -1164,3 +1164,12 @@ display-manager (that was kicking live sessions); it only switches to the bridge
 X11 to 1024x768 (encoder headroom ~47 fps realtime vs ~31 at native), on the last "Client disconnected"
 it restores 1280x1024. Verified service active and manual low/native switching works; the dotted
 bitrate/quality plots were encoder starvation bursts at native resolution with VP9.
+
+## Native CRD behavior restored: no custom mode switching (2026-12-02 08:58)
+
+Removed the custom 1024x768-on-connect service and the display-mode helper. CRD now runs exactly like
+stock: the X11 screen stays at 1280x1024 and only the WebRTC stack adapts. Native scale-down is the
+encoder's quality scaler (`QualityLimitedResolutionInPercent`,
+`Cpu/BandwidthLimitedResolutionInPercent`), which lowers encoded resolution internally without changing
+the host desktop. Host-side mode changes (`SetResolutionForOutput`) exist only through GNOME Mutter's
+DisplayConfig D-Bus and are not available on this KDE/X11 session.
