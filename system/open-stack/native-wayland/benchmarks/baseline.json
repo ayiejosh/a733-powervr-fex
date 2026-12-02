@@ -28,7 +28,13 @@
     "fex_binfmt_fps": 29.7,
     "fex_binfmt_pinned_A76_fps": 33.0,
     "fex_test_explicit_fps": 31.6,
-    "fex_multiblock": "no gain (28.7 vs 29.7 median), not enabled"
+    "fex_multiblock": "no gain (28.7 vs 29.7 median), not enabled",
+    "startup_python_ms": {
+      "native": 28,
+      "binfmt_fex": 611,
+      "box64": 127
+    },
+    "note_startup": "box64 starts x86 apps faster but fails openssl/ffmpeg; FEX stays primary for compatibility"
   },
   "memory": {
     "sysbench_1M_1thread_MBps": 10024,

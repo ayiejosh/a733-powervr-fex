@@ -1396,3 +1396,10 @@ it; the temporary trigger was removed again. Boot-time measurement is deferred t
 - Xorg audit: 20-modesetting.conf still carries legacy "DRI3 false"/"Present false" options that the current
   module ignores (KWin works with DRI3). Left unchanged to avoid destabilising a working display; noted for
   future cleanup.
+
+## Round 12: x86 startup latency and FEXServer probe (2026-12-02 14:40)
+
+Python startup (`-c pass`, best of 4-5): native 28 ms, box64 127 ms, binfmt FEX 611 ms. A persistent
+/opt/fex-test/bin/FEXServer did not start/help (still 614 ms), so the startup cost is FEX interpreter
+initialization, not a missing cache server. Box64 wins on startup but fails openssl and crashes on ffmpeg,
+so FEX remains the system binfmt translator. Startup figures added to benchmarks/baseline.json.
