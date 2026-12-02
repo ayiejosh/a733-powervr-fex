@@ -1420,3 +1420,13 @@ so FEX remains the system binfmt translator. Startup figures added to benchmarks
   "Untitled - Notepad" opened at 964x695. So Windows GUI apps work.
 - Added /usr/local/bin/wine-stack which exports those defaults and execs wine, so users do not need the
   manual environment. Verified `wine-stack cmd /c echo wrapper-ok`.
+
+## Round 15: HDR feature parity evidence, wifi powersave persistence (2026-12-02 15:10)
+
+- Monitor EDID (HDMI-A-1): manufacturer BBC model 260, HDR Static Metadata with SMPTE ST2084 (HDR10),
+  BT2020 RGB/YCC, static metadata type 1, 600 MHz TMDS, audio up to 192 kHz.
+- Kernel/display side already reports dynamic range SDR/HDR10/HDR10P/HLG and exposes 10-bit AR30 planes.
+  Therefore HDR support exists in display + kernel; the missing piece is compositor-side (KWin X11 does not
+  expose HDR; the Wayland session is not production due to its 30 fps render path).
+- Persisted Wi-Fi power save off via /etc/NetworkManager/conf.d/99-wifi-powersave-off.conf
+  (wifi.powersave=2) so latency stays low across reconnects; current link already reports power save off.
