@@ -1443,3 +1443,12 @@ so FEX remains the system binfmt translator. Startup figures added to benchmarks
 - open-stack-gpu-bench.sh now supports --check: runs glxgears, glmark2-es2 and vkmark, compares each against
   benchmarks/baseline.json with a 15% floor, and exits non-zero on regression.
 - Verified: glxgears 59.8 (min 50.7), glmark2-es2 564 (min 465.8), vkmark 620 (min 493.0) -> all PASS.
+
+## Round 18: desktop audio path verified (2026-12-02 15:40)
+
+- Generated a 440 Hz stereo 48 kHz tone, played it to the HDMI sink (node name
+  alsa_output.platform-soc_3000000_i2s3_mach.HDMI__HDMI0__sink) and recorded the same sink target with
+  pw-cat (the method the CRD audio writers use).
+- Capture: 561152 bytes in ~2.9 s, 280576 samples, peak 12000, RMS 4281 - matches the generated 12000
+  amplitude. So HDMI playback + sink capture (desktop audio and CRD audio path) work end-to-end.
+- Note: pw-cat --raw writes PCM to stdout; pass "-" and redirect, not a positional path.
