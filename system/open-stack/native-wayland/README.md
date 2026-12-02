@@ -1655,3 +1655,12 @@ RAII glFinish probe (removed afterwards), wedged session, 1280x1024:
 HDR compositing is ~4.3x more expensive, but 9.5 ms is still under the 16.7 ms frame budget, so the
 remaining HDR fps loss (clean: 59 -> 33) is additional present/sync latency, not GPU render alone.
 Probe calls glFinish and was removed/reinstalled clean; HDR left opt-in/off.
+
+## Surface-shadow probe: HDR uses no shadow buffer (2026-12-03 01:45)
+
+Instrumented EglGbmLayerSurface: with HDR enabled the surface receives tf=gamma22 (KMS offload succeeded) and
+needsShadowBuffer=0; SDR and HDR both take the direct scanout path. So the HDR cost is not a shadow-buffer
+pass. Combined with hardware color pipeline OK and commit ~0.1ms, the remaining suspect is the driver's HDR
+color pipeline (GAMMA_LUT/CTM programming or DE/HDMI HDR processing) and/or present/sync under HDR.
+The earlier 9.5ms render probe may have been confounded by the wedged session; needs a clean rerun.
+Probe removed; HDR off; clean patched KWin reinstalled.
