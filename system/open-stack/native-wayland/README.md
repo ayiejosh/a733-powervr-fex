@@ -1452,3 +1452,19 @@ so FEX remains the system binfmt translator. Startup figures added to benchmarks
 - Capture: 561152 bytes in ~2.9 s, 280576 samples, peak 12000, RMS 4281 - matches the generated 12000
   amplitude. So HDMI playback + sink capture (desktop audio and CRD audio path) work end-to-end.
 - Note: pw-cat --raw writes PCM to stdout; pass "-" and redirect, not a positional path.
+
+## Zero-copy writeback capture, DRI3, HDR findings (2026-12-02 16:10)
+
+- Wrote tools/writeback-capture.c (installed as /usr/local/bin/writeback-capture): takes DRM master, commits
+  a gradient framebuffer on the primary plane and a writeback job to the WRITEBACK connector, waits on
+  WRITEBACK_OUT_FENCE_PTR, reads the captured AR24 buffer and writes a PPM. sunxi CRTCs have no FB_ID
+  property; the framebuffer must be set on the primary plane (shown by "no prop FB_ID" then black capture).
+- Verified with display-manager stopped (PID-1 transient unit auto-restored DM/KWin/hosts): captured
+  1280x1024 gradient exactly (corners 0,0,64 / 254,0,64 / 0,254,64 / 254,254,64; mid 127,127,64). This is a
+  real zero-copy KMS writeback path, not X11 readback.
+- DRI3/Present were already active; the old 20-modesetting.conf carried ignored "DRI3 false"/"Present false"
+  options. Removed them (backup kept), X restarted, xdpyinfo still reports DRI3 + Present.
+- HDR: monitor EDID supports HDR10; kernel connector exposes custom "dynamicrange" (range 0-31, current 1)
+  and dynamicrange_support {SDR,HDR10,HDR10P,HLG}, but no standard HDR_OUTPUT_METADATA blob. KWin 6.3.6
+  (X11 and this Wayland build) shows no HDR symbols/config, so HDR cannot be enabled by the compositor as
+  installed; it is a compositor gap, not a kernel/display gap.
