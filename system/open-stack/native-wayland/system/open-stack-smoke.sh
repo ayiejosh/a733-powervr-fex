@@ -25,6 +25,7 @@ for u in crd-mirror-x0 crd-mirror-x0-acct2 crd-audio-jon crd-audio-acct2 crd-x0-
   systemctl is-active --quiet "$u" && ok "unit $u" || no "unit $u inactive"
 done
 runuser -u radxa -- env HOME=/home/radxa WINEPREFIX=/home/radxa/wp-test WINEDEBUG=-all timeout 25 wine cmd /c echo smoke-ok 2>/dev/null | tr -d "\r" | grep -qx smoke-ok && ok "Wine/Hangover x86 app" || no "Wine/Hangover failed"
+[ "$(cat /sys/class/devfreq/3600000.npu/governor 2>/dev/null)" = performance ] && ok "GPU performance governor" || no "GPU governor not performance"
 T=$(for z in /sys/class/thermal/thermal_zone*/temp; do cat "$z" 2>/dev/null; done | sort -n | tail -1)
 awk -v t="${T:-0}" 'BEGIN{exit !(t>0 && t<85000)}' && ok "thermals <85C" || no "thermal high ($((T/1000))C)"
 findmnt / -o OPTIONS -n | grep -q noatime && ok "root mounted noatime" || no "root not noatime"

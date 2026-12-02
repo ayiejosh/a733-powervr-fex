@@ -1368,3 +1368,13 @@ Wine smoke check (suite now 20 checks, all PASS).
 
 timer wiring by adding a temporary OnActiveSec=5s, stopping the service, and confirming the timer started
 it; the temporary trigger was removed again. Boot-time measurement is deferred to the next planned reboot.
+
+## Round 9: GPU DVFS and KMS capability probe (2026-12-02 14:10)
+
+- GPU devfreq (3600000.npu): performance governor pins 1008 MHz. simple_ondemand keeps 1008 MHz while
+  desktop is active but collapses glmark2-es2 from 548 to 270 (-51%), so performance stays; added a smoke
+  check that fails if the governor is not performance.
+- KMS capabilities (drm_info/modetest, sunxi-drm 3.0.0): writeback connectors supported (WRITEBACK_FB_ID +
+  OUT_FENCE), connector reports dynamic range SDR/HDR10/HDR10P/HLG, planes expose AR30/AB30 10-bit and
+  NV12/YV12 formats. So the kernel/display side has HDR and writeback capability; KWin X11 does not expose
+  HDR today (feature gap on the compositor side, not the kernel).
