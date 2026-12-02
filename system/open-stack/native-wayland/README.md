@@ -1747,3 +1747,10 @@ npu-classify (resnet50, NCHW) verified with dog image (collie 12.36 ...); yolov5
 Camera: no device-tree/sensor and no /dev/video* after loading vin modules -> unavailable hardware.
 HDR: SDR 1280 ~59fps; HDR 1024x768 ~58-60fps; HDR 1280 ~37-39fps even with WCG disabled (driver/Mesa HDR
 color path limit). mpv fixed by removing bad /usr/local libvulkan loader (backup kept).
+
+## HDMI-CEC unlocked (2026-12-03 03:00)
+
+/dev/cec0 (sunxi_cec) supports 4 logical addresses; claimed playback address 4 with OSD name "Cubie A7A"
+using cec-ctl from v4l-utils, phys addr 1.0.0.0 from EDID. Added cec-playback.service (after
+display-manager) so the claim is restored at boot; enabled and verified active. Remote-key mapping to the
+desktop still needs a libcec/uinput bridge, but CEC control/inspection works.
