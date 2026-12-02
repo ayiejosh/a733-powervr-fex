@@ -1308,3 +1308,15 @@ enabled; script and units added to the signed manifest (33 entries).
 - Disk: /var/log journal was 1.9 GB; vacuumed to 133 MB and capped journald (SystemMaxUse=200M,
   RuntimeMaxUse=64M). /var/log 1.9 GB -> 171 MB, root fs 81% -> 80% (24 GB free).
 - Signed manifest extended to 34 entries (journald config).
+
+## Round: GPU parity benchmarks, session reliability (2026-12-02 12:52)
+
+- Open stack GPU baseline (repeatable via open-stack-gpu-bench.sh): zink renderer, glxgears 59-60 fps,
+  glmark2-es2 548, vkmark 552-621, Vulkan API 1.3.363 Mesa 26.3.0-devel, device BXM-4-64.
+- Vendor Vulkan enumerates (API 1.3.277, "PowerVR B-Series Vulkan Driver") but vkmark segfaults on X11
+  (only xcb/wayland/kms winsys; no headless), so no valid vendor Vulkan score; vendor GLES also had a null
+  renderer. Open stack is the only benchmarkable GPU API path here.
+- Recurring KWin startup abort root cause found: a software-GL display-manager drop-in left by a previous
+  vendor boot made Xorg llvmpipe -> "DRI3 not available". Guard now removes it and restarts display-manager
+  when it finds/removes that drop-in; Xorg/KWin restored to zink.
+- Integrity manifest extended (35 entries) to cover the GPU bench tool and guard.
