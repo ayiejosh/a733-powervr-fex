@@ -1615,3 +1615,15 @@ auto. A cold power cycle remains the only known reset for the current stuck stat
 Setting KWIN_COMPOSE=Q via the session script did not switch KWin: supportInformation still reports
 OpenGL/zink and glmark 50. KWin Wayland in this build has no usable QPainter compositing fallback, so the
 present-stall can't be bypassed through software compositing. Session script restored; test drop-in removed.
+
+## Clean HDR benchmark + color-path diagnosis (2026-12-03 01:20)
+
+After the cold boot, clean Wayland baseline at 1280x1024:
+- SDR: Xwayland glxgears 59.1 fps, glmark2-wayland 492
+- HDR+WCG: Xwayland glxgears 32.8 fps, glmark2-wayland 247
+KWin instrumentation showed the HDR hardware color pipeline is accepted ("color pipeline OK", hdr=1 wcg=1
+tf=2), so the cost is the 10-bit HDR scanout path, not a failed shader offload. Forcing an 8-bit scanout
+(KWIN_DRM_PREFER_COLOR_DEPTH=24) made it worse (17.3 fps), so 10-bit is required.
+A later KWin restart re-entered the drm/imagination recovery wedge (SDR 19.4 fps), confirming the wedge is
+independent of HDR. HDR remains opt-in; SDR is ~60 fps only in a non-wedged session. Probe instrumentation
+removed and clean patched KWin reinstalled for the next cold boot.
