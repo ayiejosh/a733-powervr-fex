@@ -1717,3 +1717,11 @@ Camera: VIN modules are shipped (vin_v4l2.ko, vin_io.ko) but there are no camera
 unavailable without hardware/overlay support.
 Added /usr/local/bin/vpu-transcode (omxh264dec -> omxh264videoenc; verified output) and
 /usr/local/bin/npu-infer (writes a vpm_run sample and runs any .nb model; yolov5s 25.9ms, ret=0 without root).
+
+## Media app + NPU classification (2026-12-03 02:45)
+
+mpv was broken (undefined vkCreateWaylandSurfaceKHR) because /usr/local/lib/libvulkan.so.1 pointed to a
+vendor loader 1.3.280 without Wayland entrypoints. Moved it to /home/radxa/mesa-backups/vulkan-local and ran
+ldconfig; mpv v0.40 starts and zink GL still measured 59.8 fps. mpv's Vulkan hwdec still fails (PowerVR has no
+VK_KHR_video_decode_queue); VPU decode remains via GStreamer/OMX.
+NPU resnet50 real model: 224x224x3 input, inference 7607us, ret=0.
