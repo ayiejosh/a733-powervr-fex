@@ -1763,3 +1763,12 @@ the correct parser all three decode with rc=0 (raw elementary/container input ha
 AV1/VP9: no OMX AV1/VP9 elements and no AV1/VP9 strings in libcedarc; only software aom AV1 exists, so
 hardware AV1/VP9 is not available on this stack. Disk lesson: unbounded decoder warning logs filled /tmp
 (2.5GB); cap/redirect verbose stderr and check df.
+
+## Unlock 5: zram recompression enabled (2026-12-03 03:05)
+
+Built zram.ko from Linux 6.6.98 sources with CONFIG_ZRAM_MULTI_COMP/WRITEBACK/TRACK_ENTRY_ACTIME. Live
+reload after swapoff worked: zram0 is lz4 primary + zstd secondary, swap restored at priority 100,
+/sys/block/zram0/recompress and recomp_algorithm exist. Verified engine: 64MB text, lz4 25,508,350 bytes ->
+zstd 18,187,381 bytes after recompress (idle=0 marks all pages). Module installed in
+/lib/modules/$(uname -r)/updates/zram.ko and depmod mapping points there; stock module backed up in
+/home/radxa/zram-backups. zram-recompress.service now passes its condition and runs; timer remains every 10min.
