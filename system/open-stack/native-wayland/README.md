@@ -1754,3 +1754,12 @@ color path limit). mpv fixed by removing bad /usr/local libvulkan loader (backup
 using cec-ctl from v4l-utils, phys addr 1.0.0.0 from EDID. Added cec-playback.service (after
 display-manager) so the claim is restored at boot; enabled and verified active. Remote-key mapping to the
 desktop still needs a libcec/uinput bridge, but CEC control/inspection works.
+
+## Unlock 2/3/4: streaming and legacy decoders (2026-12-03 03:15)
+
+Streaming: videotestsrc ! omxh264videoenc ! h264parse ! rtph264pay -> rc=0, so the VPU encoder can drive an
+RTP path. Legacy decoders: MPEG-2 needs mpegvideoparse, VP8 needs matroskademux, MJPEG needs jpegparse; with
+the correct parser all three decode with rc=0 (raw elementary/container input hangs otherwise).
+AV1/VP9: no OMX AV1/VP9 elements and no AV1/VP9 strings in libcedarc; only software aom AV1 exists, so
+hardware AV1/VP9 is not available on this stack. Disk lesson: unbounded decoder warning logs filled /tmp
+(2.5GB); cap/redirect verbose stderr and check df.
