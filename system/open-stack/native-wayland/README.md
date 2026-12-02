@@ -1531,3 +1531,15 @@ HDR/WCG are persisted true in kwinoutputconfig.json. After the repeated composit
 patched-KWin tests, the session entered the known stuck PowerVR present state: even SDR measured 18.6 fps
 at 1280x1024, so the 41.8/55.4 HDR numbers are not a clean baseline. A cold power cycle is required before
 any performance verdict; Toggle remains for on-demand HDR in the meantime.
+
+## HDR optimization attempts and blocker (2026-12-02 23:00)
+
+- PreferAccuracy color mode: 18 fps, not retained; reverted.
+- 1024x768 HDR: 18.6 fps; resolution is not the lever.
+- Tried exposing SUNXI_CTM as standard CTM so KWin's GAMMA_LUT+CTM color pipeline could offload
+  PQ conversion: ABI mismatch, performance collapsed to 1.97 fps. Reverted KWin to the custom-property
+  patch only and reinstalled.
+- Current session: SDR, HDR toggle off, but still in the known stuck PowerVR present state (19.6 fps at
+  1280x1024); only a cold power cycle clears it. HDR/WCG can be toggled with open-stack-hdr on|off.
+- Valid HDR performance verdict requires a cold power cycle; then compare SDR 1280 (~58 expected) vs HDR.
+  HDR remains functional (dynamicrange=2, PIXELFORMAT 10-bit, WCG), stored in kwinoutputconfig.json.
