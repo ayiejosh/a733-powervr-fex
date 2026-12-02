@@ -1788,3 +1788,9 @@ writeback connector/CRB configuration is still needed (KWin holds master). HDMI 
 card 1 (allwinner-hdmi). X11 screen capture with ximagesrc -> omxh264videoenc ends immediately with an empty
 file (Wayland root not exposed to Xwayland), so it is not a viable streaming capture path. Item 8 remains
 blocked on kernel source and HDR 1280 remains 37-39fps.
+
+## CEC remote input already present (2026-12-03 03:25)
+
+The CEC adapter registers rc0/input9 "sunxi_cec" with Handlers=kbd event9 and a full KEY bitmap, and the
+claimed logical address has "Allow RC Passthrough". So TV remote keys are already injected into the desktop
+through the kernel CEC RC driver; a libcec/uinput bridge is not required. CEC playback service remains.
