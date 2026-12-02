@@ -1273,3 +1273,12 @@ Vendor-test bug found and fixed: open-stack-guard saw no powervr GPU during vend
 software-GL display-manager drop-in, which persisted after switching back and made Xorg llvmpipe (KWin
 then aborted with DRI3 not available). Guard now skips entirely when boot-mode=vendor; the drop-in was
 removed and X/KWin are back on zink/PowerVR.
+
+## Signed integrity manifest for open-stack patches (2026-12-02 12:22)
+
+`open-stack-integrity.sh sign|verify` builds a sha256 list of 30 critical custom artifacts (patched Mesa pvr
+Vulkan/gallium, Xorg modesetting module, capture daemon, FEX binaries and binfmt configs, CRD host units and
+scripts, audio/watchdog/guard units, boot scripts, sysctl, Chromium flag, guard units) and signs it with an
+RSA-2048 key under /etc/open-stack (key 600 root, public 644). `open-stack-integrity.timer` verifies daily.
+Verified: altering the list -> SIGNATURE INVALID + mismatch; appending a line to a tracked file -> hash
+mismatch; restoring -> integrity OK (30 entries).
