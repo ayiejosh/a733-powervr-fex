@@ -1248,3 +1248,15 @@ Reboot also cleared stale swap (zram 2.8 GB -> 0). Benchmarks after: glxgears 59
 glmark2-es2 score 237, CPU sha256 ~1.25 GB/s, AES ~1.14 GB/s, disk 1.3 GB/s write / 2.5 GB/s read.
 Remaining boot cost: NetworkManager-wait-online 5.8 s (kept so CRD hosts don't fail before network),
 tor 2.5 s, claude-autostart 2.5 s.
+
+## Cross-stack translator benchmarks; binfmt FEX upgraded (2026-12-02 11:55)
+
+Same x86-64 static ffmpeg, VP8 1280x1024 realtime, 120 frames:
+- native arm64 ffmpeg: 50.3 fps
+- FEX /opt/fex (old binfmt): 24.8 fps
+- FEX /opt/fex-test (explicit): 31.6 fps
+- FEX /opt/fex-test-LTO: 33.0 fps (no gain over non-LTO)
+- box64 (AVX/AVX2 off): segfaults on this workload (works for simple binaries)
+SHA-256 (openssl, 8192 B): native 1214 MB/s, fex-test 462 MB/s, production fex 244 MB/s.
+Switched /etc/binfmt.d/FEX-x86{,_64}.conf to /opt/fex-test/bin/FEXInterpreter (added symlink) so all
+binfmt x86 binaries get the faster JIT: same binfmt workload 24.8 -> 28.4 fps (+14%). Wine 11.16 still works.
