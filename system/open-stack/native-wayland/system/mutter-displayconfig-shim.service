@@ -1,0 +1,10 @@
+[Unit]
+Description=Mutter DisplayConfig compatibility shim over xrandr
+After=plasma-kwin_x11.service
+[Service]
+Type=simple
+ExecStart=/home/radxa/wayland-x11-bridge/scripts/mutter-dc-shim.py
+Restart=always
+RestartSec=3
+[Install]
+WantedBy=default.target

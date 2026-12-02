@@ -13,6 +13,7 @@ UMask=0077
 Environment=FEX_MULTIBLOCK=1
 Environment=LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu
 Environment=CHROME_REMOTE_DESKTOP_AUDIO_PIPE=/home/crd/audio_fifo
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
 Environment=PIPEWIRE_RUNTIME_DIR=/run/user/1000
 Environment=PULSE_SERVER=unix:/run/user/1000/pulse/native
 ExecStartPre=+/usr/local/sbin/x0-cookie-sync.sh

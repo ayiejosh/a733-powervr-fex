@@ -1173,3 +1173,11 @@ encoder's quality scaler (`QualityLimitedResolutionInPercent`,
 `Cpu/BandwidthLimitedResolutionInPercent`), which lowers encoded resolution internally without changing
 the host desktop. Host-side mode changes (`SetResolutionForOutput`) exist only through GNOME Mutter's
 DisplayConfig D-Bus and are not available on this KDE/X11 session.
+
+## Mutter DisplayConfig compatibility shim (2026-12-02 09:50)
+
+KDE/KWin provides no `org.gnome.Mutter.DisplayConfig`, so CRD's native host-display path had no backend.
+Added `mutter-dc-shim.py` (user service), implementing GetCurrentState from xrandr in Mutter's exact
+signature: `(u, a((ssss)a(siiddada{sv})a{sv}), a((iiduba(ssss)a{sv})a{sv}), a{sv})`. Validated with host and
+guest (FEX) dbus-send: returns serial 1, HDMI-1, 11 modes. ApplyMonitorsConfig is logged; xrandr mapping
+will be added once CRD's actual payload is observed in a live session.
