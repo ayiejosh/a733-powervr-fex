@@ -1670,3 +1670,9 @@ Probe removed; HDR off; clean patched KWin reinstalled.
 Added /usr/local/bin/hdr-cold-test (tools/hdr-cold-test.sh): after one cold boot it measures SDR and HDR
 glxgears + glmark2 and appends to /home/radxa/hdr-cold-results.txt. This avoids repeated compositor restarts
 (wedge trigger) while producing a comparable clean SDR/HDR pair. HDR is left off afterwards.
+
+## Cold-boot SDR/HDR result (2026-12-03 02:12)
+
+After physical cold boot (no wedged state): SDR glxgears 59.4 fps, glmark2 500; HDR+WCG glxgears 37.3 fps,
+glmark2 231 (HDR ~46% of SDR score). HDR works correctly; 60 fps at 1280x1024 is not achieved with the current
+Mesa/KWin/driver HDR color path. HDR remains opt-in.
