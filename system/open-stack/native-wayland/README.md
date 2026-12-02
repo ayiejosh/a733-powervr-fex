@@ -1646,3 +1646,12 @@ disabling HDR. So KWin renders 10-bit in both modes; the offscreen 8-bit vs 10-b
 explain the HDR drop (SDR 59 fps while already using AB30). The remaining HDR-specific cost is therefore in
 the HDR color/driver path (PQ scanout color description / hardware color pipeline / dynamicrange HDR mode),
 not the framebuffer format. Needs a clean session and per-frame GPU timing to isolate further.
+
+## Per-frame HDR render timing (2026-12-03 01:40)
+
+RAII glFinish probe (removed afterwards), wedged session, 1280x1024:
+- SDR: renderAvg ~2.2 ms/frame, client glmark 44
+- HDR: renderAvg ~9.5 ms/frame, client glmark 21
+HDR compositing is ~4.3x more expensive, but 9.5 ms is still under the 16.7 ms frame budget, so the
+remaining HDR fps loss (clean: 59 -> 33) is additional present/sync latency, not GPU render alone.
+Probe calls glFinish and was removed/reinstalled clean; HDR left opt-in/off.
