@@ -1349,3 +1349,10 @@ this environment, so Wine is deliberately not part of the smoke suite.
 - Smoke suite now 19 checks (17 + thermal + mount), all PASS after re-signing the integrity manifest.
 - I/O scheduler: sda is non-rotational flash on mq-deadline; fio randread 27.6k vs 27.9k IOPS for none
   (about +1%), so persist "none" for non-rotational block devices via udev rule.
+
+## Wine/Hangover compatibility verified (2026-12-02 13:40)
+
+Wine 11.16 (Hangover, WowBox64 0.4.4 dynarec) initializes a fresh prefix and runs console apps:
+`wine cmd /c ver` -> Microsoft Windows 10.0.19045; `wine cmd /c echo ok` -> ok. The earlier hang was the
+`.wine-hangover` prefix location, not the stack; a prefix under /home/radxa works. Added a headless
+Wine smoke check (suite now 20 checks, all PASS).
