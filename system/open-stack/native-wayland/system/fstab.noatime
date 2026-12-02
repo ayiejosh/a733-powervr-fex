@@ -1,0 +1,5 @@
+UUID=9F18-8582 /config vfat defaults,x-systemd.automount,fmask=0077,dmask=0077 0 2
+UUID=9F18-DA79 /boot/efi vfat defaults,x-systemd.automount,fmask=0077,dmask=0077 0 2
+UUID=be458cc8-1226-4e09-a78b-e34870807329 / ext4 defaults,noatime 0 1
+/swapfile none swap sw,pri=-2 0 0
+UUID=5007f1fd-e359-4ffa-ae23-a309edb18546  /mnt/sdcard  ext4  defaults,nofail,x-systemd.device-timeout=10  0  2

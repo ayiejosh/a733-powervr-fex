@@ -1339,3 +1339,13 @@ this environment, so Wine is deliberately not part of the smoke suite.
   load reduced. Smoke still 17/17.
 - Recommendations left to the user (not changed autonomously): set PasswordAuthentication=no for SSH
   (one authorized key exists), restrict KDE Connect to LAN, and consider a baseline nftables input policy.
+
+## Round 5: thermals, noatime, I/O efficiency (2026-12-02 13:30)
+
+- Thermal probe under 30 s GPU load (vkmark): all zones 53-58 C, skin 35 C; no throttling. Added a
+  thermals<85C smoke check.
+- Root filesystem was relatime; switched to noatime (fstab + live remount, verified rw,noatime) to cut
+  unnecessary inode writes and improve read/write efficiency. Added a mount-option smoke check.
+- Smoke suite now 19 checks (17 + thermal + mount), all PASS after re-signing the integrity manifest.
+- I/O scheduler: sda is non-rotational flash on mq-deadline; fio randread 27.6k vs 27.9k IOPS for none
+  (about +1%), so persist "none" for non-rotational block devices via udev rule.
