@@ -1583,3 +1583,15 @@ Disabling KWin's linux_drm_syncobj global made no difference (52 vs 50). Conclus
 Wayland client buffer release/swapchain (EGL/GBM fence) path, not GPU rendering or atomic commit.
 Deeper per-frame GPU-finish instrumentation did not compile and was reverted; current KWin has only the
 HDR custom-property patch. SDR session with HDR off; a cold power cycle is still the only known reset.
+
+## Corroborated root cause: open drm/imagination recovery bug (2026-12-03 00:05)
+
+Recent Cubie A7A open-stack report (Rabs9, Radxa forum 2026-12) states the open driver needed a backport of
+drm/imagination from Linux 6.16 plus a recovery-bug fix, and that "the GPU is kept powered, because context
+resets followed runtime power-off". This matches our observations: KWin commits at 60/s with 0.08 ms commit
+time, offscreen GPU is fast (567), but onscreen clients stall after compositor restarts / runtime PM events,
+and only a cold power cycle reliably clears it.
+Source: https://forum.radxa.com/t/cubie-a7a-gpu-what-runs-on-imaginations-closed-driver-what-works-on-the-open-one-and-the-missing-pieces-for-a-fully-open-stack/31851
+Proper fix: backport the upstream drm/imagination recovery fix (needs kernel source/build, not available
+in the Radxa repo). Shorter-term workaround to validate after a cold boot: keep the GPU powered from boot
+before any runtime suspend; previous late toggling was not reliable.
