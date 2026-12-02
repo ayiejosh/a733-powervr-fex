@@ -1231,3 +1231,20 @@ Lesson: verify the painted framebuffer before claiming a session works (screensh
 "Host ready".
 Reverted ayie to the working direct :0 host; verified desktop is 99% painted and both hosts ready.
 Virtual-session services removed; kernel bind mounts into the rootfs unmounted.
+
+## Streamlining outside CRD: boot, power, GPU benchmarks (2026-12-02 11:30)
+
+Removed/trimmed boot stalls:
+- hdmi-toggle-once: vendor unit slept 15 s before multi-user even when HDMI mode was already set. Moved to
+  After=graphical.target with the sleep removed (script still checks the mode-set attr).
+- boot-session-check: fixed 90 s sleep -> polls up to 20 s for kwin/plasmashell and exits as soon as the
+  session is up.
+- disabled obsolete boot-evidence (referenced removed Xvfb :7) and bootguard-reset (tested for kernel
+  6.6.98-5, board runs -7).
+- cpu-mode: start cpu-boost instead of enable --now on every boot.
+- removed the failed legacy crd-audio-pipe unit.
+Results: userspace boot 1 m 56 s -> 14.2 s (graphical 13.3 s), desktop 100 % painted, 0 failed units.
+Reboot also cleared stale swap (zram 2.8 GB -> 0). Benchmarks after: glxgears 59.3-60.0 fps,
+glmark2-es2 score 237, CPU sha256 ~1.25 GB/s, AES ~1.14 GB/s, disk 1.3 GB/s write / 2.5 GB/s read.
+Remaining boot cost: NetworkManager-wait-online 5.8 s (kept so CRD hosts don't fail before network),
+tor 2.5 s, claude-autostart 2.5 s.
