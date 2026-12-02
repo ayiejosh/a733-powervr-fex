@@ -1,0 +1,1 @@
+ACTION=="add|change", SUBSYSTEM=="platform", KERNEL=="1800000.gpu", ATTR{power/control}="on"

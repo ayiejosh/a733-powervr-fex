@@ -1551,3 +1551,15 @@ is refused. SDR remains 19.3 fps at 1280x1024 - the stuck PowerVR present state 
 and toggleable (open-stack-hdr on|off), currently off, with patched KWin installed; all code/patches are
 saved and committed locally. A physical cold power cycle is required to get valid SDR/HDR performance and
 finish verification.
+
+## RCA: GPU runtime PM vs KWin present (2026-12-02 23:20)
+
+The "stuck 19 fps present state" is not a fixed GPU clock: KMS vblank measures exactly 60.00 Hz and
+glmark2-wayland --off-screen scores 571, so GPU rendering is fine and display timing is fine. The stall is
+in the compositor present path. PVRDBG shows runtime suspend/resume cycles. Setting
+/sys/bus/platform/devices/1800000.gpu/power/control=on restored SDR 1280x1024 from 19.3 to 59.1 fps
+immediately, no cold boot. Toggling back to auto + 70 s idle (runtime_status=suspended) still measured
+59.2 fps on the next frame, so suspend alone is not sufficient; the wedge is a KWin restart/present across
+the runtime-PM transition. Workaround persisted via udev rule 60-powervr-pm.rules (power/control=on);
+this keeps the GPU awake (power cost) but removes the stall.
+HDR with the fix holds ~35 fps fullscreen 1280x1024 vs 59 SDR; HDR remains opt-in via open-stack-hdr.
