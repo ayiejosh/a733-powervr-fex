@@ -1508,3 +1508,7 @@ Result: kscreen-doctor reports HDR and WCG enabled; driver readback dynamicrange
 toggling HDR off restores dynamicrange=1, pixelformat=1. Xwayland glxgears 55.4 fps with HDR (58 without);
 glmark2-wayland 242 with HDR vs 509 without, so the HDR color path costs performance and needs optimization.
 Installed over system KWin; backup binaries in /home/radxa/kwin-backup; rollback via apt reinstall kwin-wayland/kwin-common.
+- Optimization step: pixelformat bitmask corrected from 4 (YUV422 8-bit) to 16 (RGB888 10-bit bit); this
+  restored Xwayland to 55.4 fps with HDR (21.6 before). WCG off changes little (228 vs 242 glmark), so the
+  remaining HDR cost is the HDR scanout/color path, not WCG. Toggling HDR/WCG updates dynamicrange 1<->2
+  and pixelformat 1<->64 (driver-selected) cleanly.
