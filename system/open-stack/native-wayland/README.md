@@ -1512,3 +1512,14 @@ Installed over system KWin; backup binaries in /home/radxa/kwin-backup; rollback
   restored Xwayland to 55.4 fps with HDR (21.6 before). WCG off changes little (228 vs 242 glmark), so the
   remaining HDR cost is the HDR scanout/color path, not WCG. Toggling HDR/WCG updates dynamicrange 1<->2
   and pixelformat 1<->64 (driver-selected) cleanly.
+
+## HDR performance profile (2026-12-02 22:45)
+
+HDR/WCG persist in ~/.config/kwinoutputconfig.json (highDynamicRange/wideColorGamut true) and survive
+session restarts. Performance with HDR on (1280x1024):
+- Xwayland glxgears: 55.4 fps at 1000x800, 41.8 fps fullscreen 1280x1024 (58 fps without HDR)
+- glmark2-wayland: 242 with HDR vs 509 without
+- WCG off makes no measurable difference (41.867 vs 41.842 fullscreen), so the cost is the HDR PQ blend/
+  scanout path, not wide gamut.
+Next: either optimize KWin's HDR color path (e.g. KMS color offload, which needs standard driver color
+properties) or gate HDR as an opt-in mode until the driver exposes a color pipeline.
