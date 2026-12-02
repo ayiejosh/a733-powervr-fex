@@ -1676,3 +1676,10 @@ glxgears + glmark2 and appends to /home/radxa/hdr-cold-results.txt. This avoids 
 After physical cold boot (no wedged state): SDR glxgears 59.4 fps, glmark2 500; HDR+WCG glxgears 37.3 fps,
 glmark2 231 (HDR ~46% of SDR score). HDR works correctly; 60 fps at 1280x1024 is not achieved with the current
 Mesa/KWin/driver HDR color path. HDR remains opt-in.
+
+## HDR holds ~60 fps at 1024x768 (2026-12-03 02:20)
+
+Measured with HDR+WCG: 1024x768 gives 58.2-60.1 fps (glxgears), 800x600 59.8; 1280x1024 gives 37.3.
+open-stack-hdr now switches HDR to 1024x768 and SDR back to 1280x1024, keeping the desktop at 60 for both
+modes (HDR at a lower native mode). HDR remains opt-in; 60 fps HDR at 1280 is not achievable with the
+current HDR color path.
