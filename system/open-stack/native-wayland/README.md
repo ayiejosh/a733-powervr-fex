@@ -1638,3 +1638,11 @@ This matches the compositor numbers (SDR 59 fps vs HDR 33 fps) and the KWin prob
 hardware color pipeline is accepted. So HDR is limited by the PVR/Mesa 10-bit rendering path (~half the
 fill rate), not by KWin shader fallback or the display driver's HDR metadata. Reaching 60 fps HDR requires
 optimizing the Mesa PVR 10-bit path, or rendering 8-bit with dithering (quality tradeoff).
+
+## Correction: 10-bit buffer is NOT HDR-specific (2026-12-03 01:35)
+
+KMS framebuffer inspection during HDR showed ABGR2101010 (AB30), but the SDR control also showed AB30 after
+disabling HDR. So KWin renders 10-bit in both modes; the offscreen 8-bit vs 10-bit fill ratio does not
+explain the HDR drop (SDR 59 fps while already using AB30). The remaining HDR-specific cost is therefore in
+the HDR color/driver path (PQ scanout color description / hardware color pipeline / dynamicrange HDR mode),
+not the framebuffer format. Needs a clean session and per-frame GPU timing to isolate further.
