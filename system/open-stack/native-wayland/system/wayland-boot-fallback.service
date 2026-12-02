@@ -1,0 +1,8 @@
+[Unit]
+Description=Fallback to X11 if the Wayland session fails to start
+After=display-manager.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/wayland-boot-fallback.sh
+[Install]
+WantedBy=graphical.target

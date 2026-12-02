@@ -1468,3 +1468,16 @@ so FEX remains the system binfmt translator. Startup figures added to benchmarks
   and dynamicrange_support {SDR,HDR10,HDR10P,HLG}, but no standard HDR_OUTPUT_METADATA blob. KWin 6.3.6
   (X11 and this Wayland build) shows no HDR symbols/config, so HDR cannot be enabled by the compositor as
   installed; it is a compositor gap, not a kernel/display gap.
+
+## Wayland is the default session again (2026-12-02 21:05)
+
+- SDDM: /etc/sddm.conf DisplayServer=wayland, autologin Session=plasma-native; sddm-greeter-qt6
+  un-diverted; wayland-boot-fallback.service only switches to X11 if no kwin_wayland within 40 s.
+- Verified cold boot into Wayland: kwin_wayland + plasmashell + wayland-0, KWin renderer
+  "zink Vulkan ... PowerVR BXM-4-64".
+- Wayland performance: glmark2-wayland score 509 (loop scenes 650-775 fps), Xwayland glxgears on zink
+  58 fps; earlier low scores were benchmark clients falling back to llvmpipe.
+- X11 apps run through Xwayland; the Xvfb bridge is only for CRD capture.
+- HDR: kscreen-doctor reports HDR/WCG incapable. The driver exposes custom dynamicrange (0-31) and
+  10-bit pixelformat but no standard HDR_OUTPUT_METADATA property, which KWin 6.3 requires. Enabling HDR
+  needs a display-driver property patch, not a session toggle.
