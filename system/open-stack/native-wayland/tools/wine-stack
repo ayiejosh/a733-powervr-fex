@@ -1,0 +1,9 @@
+#!/bin/sh
+# Runs Wine/Hangover with the open-stack GL/Vulkan environment.
+: "${LD_LIBRARY_PATH:=/opt/mesa-open/lib/aarch64-linux-gnu}"
+: "${GALLIUM_DRIVER:=zink}"
+: "${MESA_LOADER_DRIVER_OVERRIDE:=zink}"
+: "${VK_ICD_FILENAMES:=/usr/share/vulkan/icd.d/zz-powervr-open.json}"
+: "${PVR_I_WANT_A_BROKEN_VULKAN_DRIVER:=1}"
+export LD_LIBRARY_PATH GALLIUM_DRIVER MESA_LOADER_DRIVER_OVERRIDE VK_ICD_FILENAMES PVR_I_WANT_A_BROKEN_VULKAN_DRIVER
+exec wine "$@"

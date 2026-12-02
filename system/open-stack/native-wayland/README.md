@@ -1411,3 +1411,12 @@ so FEX remains the system binfmt translator. Startup figures added to benchmarks
 - Did not run tools/drm-capture live: it captures the CRTC framebuffer and writes it back to the X root, so
   executing it would disturb the desktop.
 - Recorded capture baseline in benchmarks/baseline.json.
+
+## Round 14: Wine GUI verified, wine-stack wrapper (2026-12-02 15:00)
+
+- Wine/Hangover console apps already worked; GUI apps initially failed with "ZINK: failed to choose pdev"
+  because the shell lacked the stack's GL/Vulkan environment.
+- With zink vars (LD_LIBRARY_PATH=/opt/mesa-open, GALLIUM_DRIVER=zink, zz-powervr-open ICD, PVR flag),
+  "Untitled - Notepad" opened at 964x695. So Windows GUI apps work.
+- Added /usr/local/bin/wine-stack which exports those defaults and execs wine, so users do not need the
+  manual environment. Verified `wine-stack cmd /c echo wrapper-ok`.
