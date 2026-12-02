@@ -1327,3 +1327,15 @@ Direct exec of an x86 rootfs app through binfmt works without an explicit FEX_RO
 (`/home/radxa/crd-rootfs/usr/bin/python3 -c 'print(6*7)'` -> 42), so binfmt-based x86 apps from the CRD
 rootfs are usable. Added a dedicated smoke check (now 17 checks). Wine/Hangover prefix creation hangs in
 this environment, so Wine is deliberately not part of the smoke suite.
+
+## Round 4: CPU/boost, port and service audit (2026-12-02 13:20)
+
+- CPU boost verified: idle big cluster 416 MHz, little cluster ramps under load; the little cluster stays at
+  1794 MHz only because the DSH agent itself uses ~20% on CPU0 (per-core idle otherwise 0-5%). Floor is
+  released correctly after load.
+- Listening ports audited: sshd 22 on all interfaces (pubkey yes, password auth still yes, root
+  8080/9010/9230 localhost + tailscale. No host firewall (nft only tailscale chains).
+- CUPS had 0 printers/jobs: cups.service/.socket/.path disabled; port 631 closed. Attack surface and boot
+  load reduced. Smoke still 17/17.
+- Recommendations left to the user (not changed autonomously): set PasswordAuthentication=no for SSH
+  (one authorized key exists), restrict KDE Connect to LAN, and consider a baseline nftables input policy.
