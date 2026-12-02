@@ -1595,3 +1595,10 @@ Source: https://forum.radxa.com/t/cubie-a7a-gpu-what-runs-on-imaginations-closed
 Proper fix: backport the upstream drm/imagination recovery fix (needs kernel source/build, not available
 in the Radxa repo). Shorter-term workaround to validate after a cold boot: keep the GPU powered from boot
 before any runtime suspend; previous late toggling was not reliable.
+
+## Early GPU power-on workaround (2026-12-03 00:15)
+
+Added powervr-pm-on.service (After=sysinit, Before=display-manager) to set
+/sys/bus/platform/devices/1800000.gpu/power/control=on before KWin starts, matching the known workaround
+for the open drm/imagination recovery bug after runtime power-off. It does not recover an already wedged
+session; validation requires the next cold boot. Old udev-only rule was removed.
