@@ -1664,3 +1664,9 @@ pass. Combined with hardware color pipeline OK and commit ~0.1ms, the remaining 
 color pipeline (GAMMA_LUT/CTM programming or DE/HDMI HDR processing) and/or present/sync under HDR.
 The earlier 9.5ms render probe may have been confounded by the wedged session; needs a clean rerun.
 Probe removed; HDR off; clean patched KWin reinstalled.
+
+## Cold-boot measurement script (2026-12-03 01:50)
+
+Added /usr/local/bin/hdr-cold-test (tools/hdr-cold-test.sh): after one cold boot it measures SDR and HDR
+glxgears + glmark2 and appends to /home/radxa/hdr-cold-results.txt. This avoids repeated compositor restarts
+(wedge trigger) while producing a comparable clean SDR/HDR pair. HDR is left off afterwards.
