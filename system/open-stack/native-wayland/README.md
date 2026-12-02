@@ -1481,3 +1481,20 @@ so FEX remains the system binfmt translator. Startup figures added to benchmarks
 - HDR: kscreen-doctor reports HDR/WCG incapable. The driver exposes custom dynamicrange (0-31) and
   10-bit pixelformat but no standard HDR_OUTPUT_METADATA property, which KWin 6.3 requires. Enabling HDR
   needs a display-driver property patch, not a session toggle.
+
+## HDR investigation: KWin gate + libdrm shim prototype (2026-12-02 21:40)
+
+KWin 6.3.6 computeCapabilities() (drm_output.cpp) requires:
+- Colorspace property with BT2020_RGB/YCC + EDID BT2020 for WideColorGamut,
+- HDR_OUTPUT_METADATA property + EDID PQ + WCG for HighDynamicRange.
+The sunxi display driver exposes only custom pixelformat/dynamicrange properties, so HDR/WCG stay incapable.
+KWIN_FORCE_ASSUME_HDR_SUPPORT only overrides EDID PQ/BT2020, not the missing properties.
+
+Prototype tools/kwin-hdr-shim.c: LD_PRELOAD/libdrm interposer that appends HDR_OUTPUT_METADATA,
+max bpc and Colorspace to the HDMI connector property list, records writes, and maps HDR commits to
+dynamicrange=2 + pixelformat=4 (RGB888_10BITS). Validated with a libdrm client: KWin then reported
+HDR/WCG as "disabled" (capable) instead of "incapable".
+Result: enabling HDR still fails - KWin's atomic config apply rejects the output and disables it. The shim
+is not production-ready; the clean path is adding the standard properties in the display driver (built-in,
+so a kernel rebuild) or debugging KWin's atomic state translation. Normal Wayland session restored
+(output enabled, HDR incapable), no shim loaded.
