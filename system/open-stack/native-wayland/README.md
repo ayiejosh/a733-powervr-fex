@@ -1290,3 +1290,10 @@ On the FEX rootfs binaries: box64 0.4.4 (AVX/AVX2 off) runs ls, grep, sed, pytho
 FEX (fex-test) runs ls, python3 and openssl correctly. box64 also segfaults on the static ffmpeg VP8
 workload while FEX completes it. Conclusion: FEX remains the primary translator; box64 only covers simple
 tools, so no binfmt fallback is wired (same ELF magic, no conditional dispatch).
+
+## Compatibility smoke suite (2026-12-02 12:32)
+
+`open-stack-smoke.sh` checks 16 end-to-end properties: boot mode, powervr binding, KWin+Plasma, painted
+desktop, glxgears >=45 fps, Vulkan open ICD, FEX execution, box64 execution, PipeWire sink, all CRD/audio/
+watchdog units, signed integrity, zero failed units. Result: 16/16 PASS (glxgears 60.2). Weekly timer
+enabled; script and units added to the signed manifest (33 entries).

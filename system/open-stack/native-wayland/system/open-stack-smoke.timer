@@ -1,0 +1,7 @@
+[Unit]
+Description=Weekly open-stack compatibility smoke test
+[Timer]
+OnCalendar=weekly
+Persistent=true
+[Install]
+WantedBy=timers.target
