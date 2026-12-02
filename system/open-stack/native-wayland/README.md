@@ -1738,3 +1738,12 @@ Built the SDK's vpm_run with SAVE_OUTPUT_TXT_FILE/SHOW_TOP5 and added /usr/local
 resizes to 224x224, converts RGB->NCHW uint8, runs resnet50.nb on the NPU, maps output_0 top5 to the SDK
 labels. dog_224_224.jpg -> collie (12.36), Shetland sheepdog (11.62), Afghan hound (6.92), borzoi (6.92),
 Pomeranian (6.52); inference ~7.6ms. This is the first real application-level NPU use.
+
+## Vendor-feature unlock summary (2026-12-03 03:05)
+
+VPU: /dev/cedar_dev + sunxi_ve; playbin auto-selects omxh264dec; vpu-play/vpu-transcode helpers verified
+(H.264 decode ~187fps, encode ~117fps, transcode ~86fps). NPU: npu-runtime installed; vpm_run works;
+npu-classify (resnet50, NCHW) verified with dog image (collie 12.36 ...); yolov5s 25.8ms, small net 2.77ms.
+Camera: no device-tree/sensor and no /dev/video* after loading vin modules -> unavailable hardware.
+HDR: SDR 1280 ~59fps; HDR 1024x768 ~58-60fps; HDR 1280 ~37-39fps even with WCG disabled (driver/Mesa HDR
+color path limit). mpv fixed by removing bad /usr/local libvulkan loader (backup kept).
