@@ -1364,3 +1364,7 @@ Wine smoke check (suite now 20 checks, all PASS).
 - Unpinned measurements vary 29-35 fps (+-20%) due to scheduling/other load. Pinned to the two A76 cores
   (taskset 6,7) under the performance governor, results are stable at 32.4-33.2 fps (median 33.0).
 - Baseline recorded in benchmarks/baseline.json (boot/CPU/disk/GPU/translation) for regression checks.
+
+
+timer wiring by adding a temporary OnActiveSec=5s, stopping the service, and confirming the timer started
+it; the temporary trigger was removed again. Boot-time measurement is deferred to the next planned reboot.
