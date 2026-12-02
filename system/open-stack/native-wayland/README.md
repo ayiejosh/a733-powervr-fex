@@ -1356,3 +1356,11 @@ Wine 11.16 (Hangover, WowBox64 0.4.4 dynarec) initializes a fresh prefix and run
 `wine cmd /c ver` -> Microsoft Windows 10.0.19045; `wine cmd /c echo ok` -> ok. The earlier hang was the
 `.wine-hangover` prefix location, not the stack; a prefix under /home/radxa works. Added a headless
 Wine smoke check (suite now 20 checks, all PASS).
+
+## Round 7: benchmark methodology and FEX tuning probes (2026-12-02 13:50)
+
+- FEX_MULTIBLOCK does not help binfmt x86 throughput here: interleaved medians 28.7 fps (multiblock) vs
+  29.7 fps (default); not enabled.
+- Unpinned measurements vary 29-35 fps (+-20%) due to scheduling/other load. Pinned to the two A76 cores
+  (taskset 6,7) under the performance governor, results are stable at 32.4-33.2 fps (median 33.0).
+- Baseline recorded in benchmarks/baseline.json (boot/CPU/disk/GPU/translation) for regression checks.
