@@ -1181,3 +1181,14 @@ Added `mutter-dc-shim.py` (user service), implementing GetCurrentState from xran
 signature: `(u, a((ssss)a(siiddada{sv})a{sv}), a((iiduba(ssss)a{sv})a{sv}), a{sv})`. Validated with host and
 guest (FEX) dbus-send: returns serial 1, HDMI-1, 11 modes. ApplyMonitorsConfig is logged; xrandr mapping
 will be added once CRD's actual payload is observed in a live session.
+
+## Mutter shim result: CRD does not use it on KDE/X11 (2026-12-02 10:25)
+
+The compatibility service answered the Mutter API correctly (GetCurrentState validated from host and from
+the x86 FEX guest), but CRD never queried it during a real session: its display-config client is gated to
+GNOME-like sessions and the X11 capturer path does not perform host resolution changes. Shim is disabled
+and kept only as tools/mutter-dc-shim.py (prototype).
+Live RTC stats from the session: VP9, framesPerSecond 2, freezeCount 38, totalFreezesDuration 47.4 s,
+retransmittedPacketsReceived 6820 of 7288, jitter buffer target 3.05 s, selected pair = IPv6 srflx while
+the LAN IPv4 pair was not writable. So the remaining remote problems are encoder throughput at native
+resolution plus packet loss/retransmission on the selected network path, not display configuration.
