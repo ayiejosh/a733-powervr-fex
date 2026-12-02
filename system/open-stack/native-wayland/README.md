@@ -1437,3 +1437,9 @@ so FEX remains the system binfmt translator. Startup figures added to benchmarks
   the integrity manifest (modinfo -n reports nothing for it). Added it, so a kernel update or tampering that
   changes the driver binary is now detected (manifest 40 entries).
 - Added a smoke check that the powervr module exists for the running kernel; 22 checks, all PASS.
+
+## Round 17: GPU baseline regression check (2026-12-02 15:30)
+
+- open-stack-gpu-bench.sh now supports --check: runs glxgears, glmark2-es2 and vkmark, compares each against
+  benchmarks/baseline.json with a 15% floor, and exits non-zero on regression.
+- Verified: glxgears 59.8 (min 50.7), glmark2-es2 564 (min 465.8), vkmark 620 (min 493.0) -> all PASS.
