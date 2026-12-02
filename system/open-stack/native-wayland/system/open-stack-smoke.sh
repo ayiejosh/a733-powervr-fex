@@ -18,6 +18,7 @@ R=$(sudo env $E timeout 8 glxgears -geometry 800x600+0+0 2>&1 | grep -oE '[0-9.]
 awk -v r="${R:-0}" 'BEGIN{exit !(r>=45)}' && ok "glxgears ${R} fps" || no "glxgears ${R:-none} fps"
 sudo env $E vulkaninfo --summary 2>/dev/null | grep -qi 'powervr' && ok "Vulkan open ICD visible" || no "Vulkan ICD missing"
 if [ -x /opt/fex-test/bin/FEX ]; then FEX_ROOTFS=/home/radxa/crd-rootfs /opt/fex-test/bin/FEX /home/radxa/crd-rootfs/bin/true && ok "FEX x86 execution" || no "FEX failed"; else no "FEX missing"; fi
+timeout 10 /home/radxa/crd-rootfs/usr/bin/python3 -c "print(6*7)" 2>/dev/null | grep -qx 42 && ok "binfmt x86 rootfs app" || no "binfmt rootfs app failed"
 if [ -x /usr/bin/box64 ]; then BOX64_LOG=0 BOX64_AVX=0 BOX64_AVX2=0 box64 /home/radxa/crd-rootfs/bin/ls / >/dev/null 2>&1 && ok "box64 x86 execution" || no "box64 failed"; fi
 XDG_RUNTIME_DIR=/run/user/1000 wpctl status 2>/dev/null | grep -q 'Built-in Audio' && ok "PipeWire audio sink" || no "audio sink missing"
 for u in crd-mirror-x0 crd-mirror-x0-acct2 crd-audio-jon crd-audio-acct2 crd-x0-watchdog.timer; do

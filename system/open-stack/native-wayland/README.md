@@ -1320,3 +1320,10 @@ enabled; script and units added to the signed manifest (33 entries).
   vendor boot made Xorg llvmpipe -> "DRI3 not available". Guard now removes it and restarts display-manager
   when it finds/removes that drop-in; Xorg/KWin restored to zink.
 - Integrity manifest extended (35 entries) to cover the GPU bench tool and guard.
+
+## Binfmt rootfs compatibility (2026-12-02 13:06)
+
+Direct exec of an x86 rootfs app through binfmt works without an explicit FEX_ROOTFS
+(`/home/radxa/crd-rootfs/usr/bin/python3 -c 'print(6*7)'` -> 42), so binfmt-based x86 apps from the CRD
+rootfs are usable. Added a dedicated smoke check (now 17 checks). Wine/Hangover prefix creation hangs in
+this environment, so Wine is deliberately not part of the smoke suite.
