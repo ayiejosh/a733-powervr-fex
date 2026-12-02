@@ -1,0 +1,29 @@
+#!/bin/sh
+# Classifies an image with resnet50 on the NPU (NCHW uint8 input).
+[ "$#" -eq 1 ] || { echo "usage: npu-classify image.jpg" >&2; exit 2; }
+img=$1
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+# Convert the image to the model's 224x224 NCHW uint8 layout.
+python3 - "$img" "$tmp/in.dat" <<'PY'
+import sys
+from PIL import Image
+im=Image.open(sys.argv[1]).convert('RGB').resize((224,224))
+r,g,b=im.split()
+open(sys.argv[2],'wb').write(r.tobytes()+g.tobytes()+b.tobytes())
+PY
+printf '[network]\n/home/radxa/ai-sdk/examples/resnet50/model/v3/resnet50.nb\n[input]\n%s/in.dat\n' "$tmp" > "$tmp/sample.txt"
+# Run the SDK tool with real output enabled.
+( cd "$tmp" && /home/radxa/ai-sdk/examples/vpm_run/vpm_run -s sample.txt -l 1 -b 0 --show_top5 1 > out.log 2>&1 ) || { tail -5 "$tmp/out.log"; exit 1; }
+# Map predicted indices to ImageNet labels from the SDK.
+python3 - "$tmp/out.log" <<'PY'
+import re,sys
+log=open(sys.argv[1]).read().splitlines()
+labels=re.findall(r'"([^"]*)"', open('/home/radxa/ai-sdk/examples/resnet50/label.h').read())
+pairs=[]
+for line in log:
+    m=re.match(r'\s*(\d+):\s*([0-9.]+)', line)
+    if m: pairs.append((int(m.group(1)), float(m.group(2))))
+for idx,score in pairs[:5]:
+    print(f'{idx:4d}  {labels[idx] if idx < len(labels) else "?"}  ({score:.2f})')
+PY

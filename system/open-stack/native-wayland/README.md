@@ -1731,3 +1731,10 @@ NPU resnet50 real model: 224x224x3 input, inference 7607us, ret=0.
 Added /usr/local/bin/vpu-play FILE: gst-launch playbin with waylandsink; GST_DEBUG shows it selects
 omxh264dec (Cedar VPU). The cedarc/OMX "ERROR" lines about port format/DBG log level are benign vendor-library
 warnings; playbin returns success. This makes arbitrary H.264 playback use the VPU from the CLI.
+
+## NPU classifier CLI (2026-12-03 02:58)
+
+Built the SDK's vpm_run with SAVE_OUTPUT_TXT_FILE/SHOW_TOP5 and added /usr/local/bin/npu-classify IMAGE:
+resizes to 224x224, converts RGB->NCHW uint8, runs resnet50.nb on the NPU, maps output_0 top5 to the SDK
+labels. dog_224_224.jpg -> collie (12.36), Shetland sheepdog (11.62), Afghan hound (6.92), borzoi (6.92),
+Pomeranian (6.52); inference ~7.6ms. This is the first real application-level NPU use.
