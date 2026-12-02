@@ -1543,3 +1543,11 @@ any performance verdict; Toggle remains for on-demand HDR in the meantime.
   1280x1024); only a cold power cycle clears it. HDR/WCG can be toggled with open-stack-hdr on|off.
 - Valid HDR performance verdict requires a cold power cycle; then compare SDR 1280 (~58 expected) vs HDR.
   HDR remains functional (dynamicrange=2, PIXELFORMAT 10-bit, WCG), stored in kwinoutputconfig.json.
+
+## Goal blocked on cold power cycle (2026-12-02 23:05)
+
+Software resets attempted this round: DPMS arguments unsupported by kscreen-doctor; disabling the only output
+is refused. SDR remains 19.3 fps at 1280x1024 - the stuck PowerVR present state persists. HDR is implemented
+and toggleable (open-stack-hdr on|off), currently off, with patched KWin installed; all code/patches are
+saved and committed locally. A physical cold power cycle is required to get valid SDR/HDR performance and
+finish verification.
