@@ -1378,3 +1378,9 @@ it; the temporary trigger was removed again. Boot-time measurement is deferred t
   OUT_FENCE), connector reports dynamic range SDR/HDR10/HDR10P/HLG, planes expose AR30/AB30 10-bit and
   NV12/YV12 formats. So the kernel/display side has HDR and writeback capability; KWin X11 does not expose
   HDR today (feature gap on the compositor side, not the kernel).
+
+## Round 10: memory/CPU baseline (2026-12-02 14:20)
+
+- Memory bandwidth (sysbench, 1M blocks, 10G): 10024 MiB/s single-thread, 17746 MiB/s with 4 threads.
+- CPU (sysbench cpu, 4 threads, 10 s): 6222 events/s, 62239 total.
+- Added both to benchmarks/baseline.json.
