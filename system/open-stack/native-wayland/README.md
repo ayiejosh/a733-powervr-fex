@@ -1573,3 +1573,13 @@ The power/control=on experiment restored 59 fps once, but after the next KWin re
 suspended because the compositor kept it busy). So runtime PM is not the durable root cause. The wedge
 remains a PowerVR/KWin present-state bug triggered by compositor restarts; only a cold power cycle has
 reliably cleared it. Removed the 60-powervr-pm udev rule and debug logging drop-in to avoid a false fix.
+
+## Present-stall RCA progress (2026-12-02 23:55)
+
+Instrumented KWin's atomic commit thread: during the slow state it commits ~60 frames/s with average
+commit ioctl time 0.08-0.10 ms and queue depth 1-2. glmark2-wayland --off-screen scores 567 while onscreen
+scores ~50, so the GPU and DRM commit are fine; clients are blocked in buffer release/feedback.
+Disabling KWin's linux_drm_syncobj global made no difference (52 vs 50). Conclusion: the stall is in the
+Wayland client buffer release/swapchain (EGL/GBM fence) path, not GPU rendering or atomic commit.
+Deeper per-frame GPU-finish instrumentation did not compile and was reverted; current KWin has only the
+HDR custom-property patch. SDR session with HDR off; a cold power cycle is still the only known reset.
