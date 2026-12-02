@@ -1200,3 +1200,14 @@ on IPv6 srflx. Host/client are on the same LAN: host 192.168.0.40 / 2001:e68:...
 IPv4 ping: 0% loss; IPv6 ping: up to 10% loss with 170 ms spikes. Wi-Fi itself is healthy (-40 dBm, 600 Mbps,
 power-save off). Disabled IPv6 on wlan0 (sysctl /etc/sysctl.d/90-crd-ipv4.conf) so ICE can only use the
 lossless IPv4 LAN path; hosts restarted. IPv6 remains available on tailscale0.
+
+## Audio fixed: per-host FIFOs (2026-12-02 11:00)
+
+Both CRD hosts were reading the same audio FIFO, splitting the PCM stream -> silent/concealed audio.
+Now each host has its own FIFO and its own pw-cat writer, both capturing the HDMI sink by node name:
+- jon: /home/crd/audio_fifo_jon
+- ayie: /home/crd/audio_fifo_acct2
+Verified the jon FIFO carries real PCM (4 s capture: 779520 bytes, peak 19556, 379125 non-zero samples),
+matching 48 kHz stereo s16le.
+Network step 1 result from client stats: selected pair moved to LAN IPv4; freezes dropped 47.4 s -> 10.9 s.
+Encoder remains the second limit (~8 fps VP9 at 1280x1024 under FEX).
