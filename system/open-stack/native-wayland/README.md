@@ -1192,3 +1192,11 @@ Live RTC stats from the session: VP9, framesPerSecond 2, freezeCount 38, totalFr
 retransmittedPacketsReceived 6820 of 7288, jitter buffer target 3.05 s, selected pair = IPv6 srflx while
 the LAN IPv4 pair was not writable. So the remaining remote problems are encoder throughput at native
 resolution plus packet loss/retransmission on the selected network path, not display configuration.
+
+## Remote path fix step 1: IPv4-only LAN for CRD (2026-12-02 10:40)
+
+Client RTC stats showed 6820/7288 packets retransmitted and a 3.05 s jitter target, with the selected pair
+on IPv6 srflx. Host/client are on the same LAN: host 192.168.0.40 / 2001:e68:...:50c6, client .28 / ...:873e.
+IPv4 ping: 0% loss; IPv6 ping: up to 10% loss with 170 ms spikes. Wi-Fi itself is healthy (-40 dBm, 600 Mbps,
+power-save off). Disabled IPv6 on wlan0 (sysctl /etc/sysctl.d/90-crd-ipv4.conf) so ICE can only use the
+lossless IPv4 LAN path; hosts restarted. IPv6 remains available on tailscale0.
