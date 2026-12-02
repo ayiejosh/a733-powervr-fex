@@ -1627,3 +1627,14 @@ tf=2), so the cost is the 10-bit HDR scanout path, not a failed shader offload. 
 A later KWin restart re-entered the drm/imagination recovery wedge (SDR 19.4 fps), confirming the wedge is
 independent of HDR. HDR remains opt-in; SDR is ~60 fps only in a non-wedged session. Probe instrumentation
 removed and clean patched KWin reinstalled for the next cold boot.
+
+## HDR cost root cause: PVR 10-bit fill path ~2x slower (2026-12-03 01:30)
+
+Offscreen EGL/zink fill benchmark (surfaceless, PVR Vulkan, glClear 1280x1024, 2000 frames):
+- 8-bit config: 239737 (relative units)
+- 10-bit config: 127533
+- ratio 10-bit/8-bit = 0.53
+This matches the compositor numbers (SDR 59 fps vs HDR 33 fps) and the KWin probe showing the HDR
+hardware color pipeline is accepted. So HDR is limited by the PVR/Mesa 10-bit rendering path (~half the
+fill rate), not by KWin shader fallback or the display driver's HDR metadata. Reaching 60 fps HDR requires
+optimizing the Mesa PVR 10-bit path, or rendering 8-bit with dithering (quality tradeoff).
