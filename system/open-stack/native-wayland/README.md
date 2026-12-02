@@ -1772,3 +1772,11 @@ reload after swapoff worked: zram0 is lz4 primary + zstd secondary, swap restore
 zstd 18,187,381 bytes after recompress (idle=0 marks all pages). Module installed in
 /lib/modules/$(uname -r)/updates/zram.ko and depmod mapping points there; stock module backed up in
 /home/radxa/zram-backups. zram-recompress.service now passes its condition and runs; timer remains every 10min.
+
+## Unlock scan: watchdog/RTC/writeback/fan (2026-12-03 03:10)
+
+Watchdog is already unlocked/owned by vendor watchdog-pet.service (PID holds /dev/watchdog); a systemd
+RuntimeWatchdogSec config could not claim it, reverted. RTC wakealarm accepts "+120" and reads back a future
+epoch (now cleared), so scheduled wake works. DRM card0-Writeback-1 connector exists (capture/streaming
+candidate) but no writeback userspace/status was exposed. pwmfan hwmon exists but fan1_input/pwm1 attributes
+were empty. Remaining item 8 blockers: drm/imagination recovery needs kernel source; HDR 1280 stays 37-39fps.
