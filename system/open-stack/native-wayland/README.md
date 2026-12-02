@@ -1565,3 +1565,11 @@ this keeps the GPU awake (power cost) but removes the stall.
 HDR with the fix holds ~35 fps fullscreen 1280x1024 vs 59 SDR; HDR remains opt-in via open-stack-hdr.
 Post-fix measurements (GPU PM on, patched KWin): SDR 59.3 fps at 1000x800; HDR 51.1 fps at 1000x800
 and 35.3 fps fullscreen 1280x1024. HDR is opt-in; SDR remains ~60.
+
+## Correction: GPU PM workaround was transient (2026-12-02 23:45)
+
+The power/control=on experiment restored 59 fps once, but after the next KWin restart SDR was back to
+19.1 fps with control=on and runtime_status=active; auto+idle+on did not recover it either (GPU never
+suspended because the compositor kept it busy). So runtime PM is not the durable root cause. The wedge
+remains a PowerVR/KWin present-state bug triggered by compositor restarts; only a cold power cycle has
+reliably cleared it. Removed the 60-powervr-pm udev rule and debug logging drop-in to avoid a false fix.
