@@ -1384,3 +1384,15 @@ it; the temporary trigger was removed again. Boot-time measurement is deferred t
 - Memory bandwidth (sysbench, 1M blocks, 10G): 10024 MiB/s single-thread, 17746 MiB/s with 4 threads.
 - CPU (sysbench cpu, 4 threads, 10 s): 6222 events/s, 62239 total.
 - Added both to benchmarks/baseline.json.
+
+## Round 11: writeback capability probe; Xorg config audit (2026-12-02 14:30)
+
+- Wrote tools/writeback-info.c (installed as /usr/local/bin/writeback-info): a read-only probe that sets
+  DRM_CLIENT_CAP_ATOMIC + DRM_CLIENT_CAP_WRITEBACK_CONNECTORS and enumerates WRITEBACK connectors with their
+  pixel formats. Without the capabilities the writeback connector is invisible to legacy resources.
+- Result: writeback connector 144 advertises only AR24 (ARGB8888). So a zero-copy writeback capture path is
+  possible but would need new atomic code (drm-capture currently uses XShm + GPU); not implemented to avoid
+  risking the live display.
+- Xorg audit: 20-modesetting.conf still carries legacy "DRI3 false"/"Present false" options that the current
+  module ignores (KWin works with DRI3). Left unchanged to avoid destabilising a working display; noted for
+  future cleanup.
