@@ -18,3 +18,15 @@ rgx.sh.*
 # benchmark run output (bench/full.sh, bench/d3d11/run.sh)
 bench/logs-*/
 bench/d3d11/logs-*/
+
+# NPU source-only recipe: generated models, kernels, fixtures
+npu/converted/
+npu/testdata/
+npu/*.pt
+npu/*.onnx
+npu/*.npy
+npu/*.f32
+npu/*.nb
+npu/*.bin
+npu/*.png
+npu/__pycache__/

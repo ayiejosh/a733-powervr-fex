@@ -59,12 +59,14 @@ per-component READMEs.)
 | [`box64/`](box64/) | box64 **0.4.3** (built from source) usage + the static-glibc-MT → FEX routing. |
 | [`overlays/`](overlays/) | **Device-tree overlays that un-throttle the board**: GPU **600 → 1104 MHz** (the driver reads a `clk_rate` property Radxa never set; 1104 is the clock generator's measured ceiling) and the L3/DSU fabric **780 → 1027 MHz** (its scaling driver is not compiled in). Both are pure `fdtoverlays` — deleting the `.dtbo` fully reverts them. |
 | [`system/`](system/) | Board services: fan curve (**with the thermal-clamp fix** that was costing 14% CPU), demand-driven CPU boost (`cpu-boost.py`: 416 MHz idle, max on demand), `cpu-mode.sh` profiles, IRQ affinity, FEX binfmt guard. |
+| [`npu/`](npu/) | **VIP9000 NPU shared-memory transport** (dma-buf, `SCM_RIGHTS`), a small ONNX partitioner, a DIV2K 2x SR model, and autotuned matmul kernels — source-only recipe with measurements. |
 | [`docs/PERFORMANCE-2026-09-22.md`](docs/PERFORMANCE-2026-09-22.md) | **The clock/ceiling investigation** — GPU ceiling hunt, the stuck DSU fabric, why the CPU cannot be overclocked on this BSP, and the corrected thermal-clamp story. Illustrated: [`docs/comics/`](docs/comics/). |
 | [`docs/FINDINGS.md`](docs/FINDINGS.md) | **The capability matrix** — every proven path and every confirmed wall, with the *why*. Read this first. |
 | [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) | Measured numbers — CPU, FEX/box64 overhead, the D3D draw-call / fill-rate characterization. |
 
 ## Capabilities at a glance (trixie)
 
+- **NPU (VIP9000):** dma-buf shared-memory transport for fixed-shape conv/matmul/FIR and a 2x grayscale SR model; see [`npu/`](npu/).
 - **x86 / x64 Linux** → **FEX** by default (binfmt); **box64 0.4.3** on explicit invoke. Single-thread emulation reaches ~71% (FEX-tuned) / ~64% (box64-tuned) of native on a big core.
 - **Windows apps** (Hangover 11.9): CLI (`winrun`) and GUI (`guirun`, software GL). Verified 7-Zip, Notepad, WordPad.
 - **GPU Direct3D 9/10/11 (FL 11_0)** via DXVK-Sarek → PowerVR Vulkan (`d3drun`): instancing, compute, render-to-texture, BC1-5 textures, depth/MRT, windowed present. (D3D12 infeasible; geometry/tessellation/MSAA not native.)

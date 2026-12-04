@@ -1,0 +1,13 @@
+[Unit]
+Description=NPU shared-memory broker
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/home/radxa/npu-compute/npu_broker_shm
+TimeoutStopSec=10
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
