@@ -18,13 +18,23 @@ and `../docs/FINDINGS.md`). Two pieces keep it usable:
   `~/.config/autostart/picom-xrender.desktop` and fixes the artifacts. No GPU is involved.
 
 ## Fan control — `fan-curve.sh` + `fan-curve.service`
-Gradual PWM fan curve for the A733 (8-bit PWM at the board's `pwmfan` hwmon, no
-tachometer). **OFF below 58 C, linear ramp 58->78 C -> PWM 0->255, 100% at >=78 C.**
-Fail-safe trap sets PWM 255 on exit.
+Hysteresis-controlled PWM fan curve for the A733 (8-bit PWM at the board's `pwmfan`
+hwmon, no tachometer). **OFF below 75 C; trigger at 75 C; active curve 65->82 C
+(PWM 45->255); 100% at 82 C; full-speed hold until 65 C; 5 minutes below 60 C returns
+to off.** The controller filters the max CPU/GPU temperature, ramps by at most 8 PWM
+per 2s up / 4 per 2s down, and keeps the previous thermal/clock backstop. Fail-safe
+trap sets PWM 255 on exit.
+
+![Fan profile](fan-curve-2026-12-07.png)
+
 ```sh
 sudo cp fan-curve.sh /usr/local/sbin/ && sudo chmod +x /usr/local/sbin/fan-curve.sh
 sudo cp fan-curve.service /etc/systemd/system/ && sudo systemctl enable --now fan-curve
 ```
+> Measured on the A7A: idle 300s at **PWM 0**, 49-62 C; 16-core/120s load peaked at
+> **77.4 C / PWM 157** and returned to 45 after the load. The old linear curve changed
+> PWM 41 times in 90s around idle; the hysteresis profile changed **0 times in 300s**.
+>
 > Single-core emulation load holds the big cores at **2002 MHz / ~60 C** with headroom;
 > sustained all-core load climbs past 78 C — the fan is required there.
 >
