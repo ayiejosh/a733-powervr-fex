@@ -112,8 +112,8 @@ ARCH=$ARCH
 BOARD=$BOARD
 VERSION=$VERSION
 EOF
-(cd "$ROOTFS" && find . -type f -printf '%P\n' | sort) > "$PAYLOAD/files.list"
-(cd "$ROOTFS" && find . -type f -printf '%P\n' | wc -l) > "$PAYLOAD/file-count"
+(cd "$ROOTFS" && find . \( -type f -o -type l \) -printf '%P\n' | sort) > "$PAYLOAD/files.list"
+(cd "$ROOTFS" && find . \( -type f -o -type l \) -printf '%P\n' | wc -l) > "$PAYLOAD/file-count"
 
 tar --sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 --numeric-owner \
   -C "$OUT" -czf "$OUT/a733-installer-$VERSION.tar.gz" "a733-installer-$VERSION"

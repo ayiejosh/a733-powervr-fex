@@ -292,7 +292,7 @@ backup_start() {
   if [ -f "$PAYLOAD/files.list" ]; then
     grep -vE '^$' "$PAYLOAD/files.list" | sort -u > "$list"
   else
-    (cd "$PAYLOAD/rootfs" && find . -type f -printf '%P\n' | sort -u) > "$list"
+    (cd "$PAYLOAD/rootfs" && find . \( -type f -o -type l \) -printf '%P\n' | sort -u) > "$list"
   fi
   for rel in \
     etc/sddm.conf etc/sddm.conf.d/autologin.conf \
@@ -390,11 +390,36 @@ install_payload() {
     return
   fi
   mkdir -p "$(rpath /)"
-  cp -a --no-preserve=ownership "$PAYLOAD/rootfs/." "$(rpath /)"
+  local rel src dst
   if [ -f "$PAYLOAD/files.list" ]; then
     while IFS= read -r rel; do
-      [ -n "$rel" ] && chown 0:0 "$(rpath "/$rel")" 2>/dev/null || true
+      [ -n "$rel" ] || continue
+      src="$PAYLOAD/rootfs/$rel"
+      dst="$(rpath "/$rel")"
+      mkdir -p "$(dirname "$dst")"
+      if [ -L "$src" ]; then
+        ln -sfn "$(readlink "$src")" "$dst"
+      else
+        rm -f "$dst"
+        cp -a --no-preserve=ownership "$src" "$dst"
+        chown 0:0 "$dst" 2>/dev/null || true
+      fi
     done < "$PAYLOAD/files.list"
+  else
+    (cd "$PAYLOAD/rootfs" && find . \( -type f -o -type l \) -printf '%P\n' | sort) |
+      while IFS= read -r rel; do
+        [ -n "$rel" ] || continue
+        src="$PAYLOAD/rootfs/$rel"
+        dst="$(rpath "/$rel")"
+        mkdir -p "$(dirname "$dst")"
+        if [ -L "$src" ]; then
+          ln -sfn "$(readlink "$src")" "$dst"
+        else
+          rm -f "$dst"
+          cp -a --no-preserve=ownership "$src" "$dst"
+          chown 0:0 "$dst" 2>/dev/null || true
+        fi
+      done
   fi
 }
 
