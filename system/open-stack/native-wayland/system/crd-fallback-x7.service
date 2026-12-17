@@ -6,5 +6,6 @@ Type=simple
 ExecStart=/bin/bash /home/radxa/wayland-x11-bridge/scripts/crd-fallback-x7.sh
 Restart=on-failure
 RestartSec=15
+TimeoutStartSec=120
 [Install]
 WantedBy=graphical.target
