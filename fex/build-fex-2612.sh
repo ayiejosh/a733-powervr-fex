@@ -49,5 +49,21 @@ if [ "$DO_INSTALL" = 1 ]; then
   sudo install -m 755 "$BUILD/Bin/FEXServer" "$INSTALL/bin/FEXServer"
   sudo ln -sfn FEX "$INSTALL/bin/FEXInterpreter"
   echo "installed to $INSTALL/bin (backup: $INSTALL.bak-$STAMP)"
-  echo "next: sudo /opt/fex/register-fex-binfmt.sh && sudo systemctl restart fex-server.service"
+  # Keep the boot-time binfmt registration and FEXServer unit on the same build.
+  if [ "$INSTALL" = "/opt/fex-test" ] && [ -f /opt/fex/register-fex-binfmt.sh ]; then
+    if grep -q '/opt/fex/bin/FEXInterpreter' /opt/fex/register-fex-binfmt.sh; then
+      sudo cp -a /opt/fex/register-fex-binfmt.sh "/opt/fex/register-fex-binfmt.sh.bak-$(date +%Y%m%d-%H%M%S)"
+      sudo sed -i 's#/opt/fex/bin/FEXInterpreter#/opt/fex-test/bin/FEXInterpreter#g' /opt/fex/register-fex-binfmt.sh
+    fi
+    sudo /opt/fex/register-fex-binfmt.sh
+  fi
+  if [ "$INSTALL" = "/opt/fex-test" ] && [ -f /etc/systemd/system/fex-server.service ]; then
+    if grep -q '/opt/fex/bin/FEXServer' /etc/systemd/system/fex-server.service; then
+      sudo cp -a /etc/systemd/system/fex-server.service "/etc/systemd/system/fex-server.service.bak-$(date +%Y%m%d-%H%M%S)"
+      sudo sed -i 's#/opt/fex/bin/FEXServer#/opt/fex-test/bin/FEXServer#g' /etc/systemd/system/fex-server.service
+    fi
+    sudo systemctl daemon-reload
+    sudo systemctl restart fex-server.service || true
+  fi
+  echo "installed; new x86 execs use $(awk '/^interpreter /{print $2; exit}' /proc/sys/fs/binfmt_misc/FEX-x86_64 2>/dev/null || echo unknown)"
 fi

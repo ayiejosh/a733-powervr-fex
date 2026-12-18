@@ -22,4 +22,5 @@ core): **462 MB/s** vs 238 MB/s; unaligned atomic **62 Mops/s** vs 0.75 unpatche
 thread create/join **111k ns/op** vs 700k unpatched / 106k on FEX-2609.
 
 Build with `fex/build-fex-2612.sh` (fresh clone; run `--install` to replace
-`/opt/fex-test/bin/FEX` and `FEXServer`; then re-run `/opt/fex/register-fex-binfmt.sh`).
+`/opt/fex-test/bin/FEX` and `FEXServer` and point both the boot-time binfmt
+registration and `fex-server.service` at them).
