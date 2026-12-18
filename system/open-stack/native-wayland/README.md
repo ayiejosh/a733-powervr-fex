@@ -1887,3 +1887,31 @@ A double-PBO `glReadPixels` -> map/memcpy path was compiled and tested against a
 The Wayland->X11 CRD bridge therefore still needs `CAPTURE_ALWAYS=1` and costs ~50-60% of
 one core at ~60 fps; the GPU rootful Xwayland path above is the fast/low-idle alternative
 for the X11-screen-in-Wayland direction, not for the KMS mirror direction.
+
+## GPU KMS mirror into X11 (2026-12-18)
+
+`tools/kms-x11-mirror.c` imports the KMS scanout dma-buf into an EGL/X11 context on a
+rootful Xwayland display and draws it directly to an X11 window (GPU scaling, no
+`glReadPixels`, no Xvfb):
+
+```sh
+/usr/local/bin/xwayland-screen :8 1024x768 &
+sudo /usr/local/bin/kms-x11-mirror-start :8
+```
+
+Verified on the open stack:
+
+- Mirror process runs as root (PRIME handle export); EGL/X11 renderer is
+  `zink Vulkan 1.3(PowerVR B-Series ...)`.
+- ~58-60 fps at 1024x768, mirror CPU **~12-14%** of one core; Xwayland ~6-7%; no Xvfb and no
+  CPU readback.
+- `DISPLAY=:8` capture (`ffmpeg x11grab`) shows the live Wayland desktop; vertical
+  orientation corrected by the shader; KWin saves the expected image.
+- The X11 root is a real rootful Xwayland screen, so X11-only apps can read it and can
+  open their own windows there; those windows appear in the outer Wayland screen too.
+- Because the rootful Xwayland screen is itself visible in Wayland and the mirror shows
+  the Wayland scanout, the visible result is recursive (screen-in-screen). For a
+  non-recursive X11 reader, hide/minimize the Xwayland window or use a separate X11
+  display; X11 apps remain functional on the visible `:8` screen.
+- Input to the mirror background still needs the existing XRecord→libei relay pointed at
+  `:8`; X11 apps on `:8` receive input directly through Xwayland.
