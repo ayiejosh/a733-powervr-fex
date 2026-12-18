@@ -1794,3 +1794,280 @@ blocked on kernel source and HDR 1280 remains 37-39fps.
 The CEC adapter registers rc0/input9 "sunxi_cec" with Handlers=kbd event9 and a full KEY bitmap, and the
 claimed logical address has "Allow RC Passthrough". So TV remote keys are already injected into the desktop
 through the kernel CEC RC driver; a libcec/uinput bridge is not required. CEC playback service remains.
+
+## Reverse viewer: X11 screen inside Wayland (2026-12-18)
+
+The CRD bridge above is Wayland -> X11 (Xvfb :7). For the opposite direction, the separate
+X11 display `:8` can be shown as a native Wayland window with live input:
+
+```sh
+# Xvfb :8 is a separate X11 screen; do not point it at the CRD mirror :7
+sudo Xvfb :8 -screen 0 1280x1024x24 -shmem -nolisten tcp -ac &
+DISPLAY=:8 xeyes -geometry 320x220+80+80 -fg white -bg '#102030' &
+DISPLAY=:8 xclock -geometry 220x220+850+100 -fg white -bg '#301020' &
+
+# Build once (xdg-shell generated header is not committed)
+cd system/open-stack/native-wayland/tools
+wayland-scanner client-header /usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml xdg-shell-client-protocol.h
+wayland-scanner private-code /usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml xdg-shell-protocol.c
+gcc -O2 -o x11-screen-view x11-screen-view.c xdg-shell-protocol.c \
+  $(pkg-config --cflags --libs wayland-client x11 xext xtst xdamage xfixes)
+
+XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 DISPLAY=:8 \
+  ./x11-screen-view --display :8 --fps 30
+```
+
+The viewer maps the X11 root 1:1 into a fullscreen Wayland surface, forwards Wayland pointer,
+wheel, button, and key events to XTEST on `:8`, and redraws only when XDamage reports a change
+(plus a 1 s refresh fallback). It targets a separate X11 display so it does not form an input
+feedback loop with the `:7` CRD input relay.
+
+Measured before/after the viewer change:
+
+- Viewer at a fixed 30 fps (no XDamage): **6-11 %** of one core; with XDamage: **0.2-0.3 %** idle.
+- `drm-capture :7` idle with `CAPTURE_ALWAYS=1`: **47-59 %** of one core, 53 fps.
+- An attempted `CAPTURE_ALWAYS=0` Wayland-only idle skip lowered reported idle CPU to ~2-5%,
+  but a live test with an animating rootful-Xwayland window showed only ~1 fps reaching `:7`
+  while a separate `CAPTURE_ALWAYS=1` capture read the same screen at ~51 fps. The primary
+  CRTC buffer id was reused in place, so the skip dropped live updates. Reverted: all modes
+  keep `CAPTURE_ALWAYS=1` until capture can detect damage without skipping KWin frames.
+
+Visual and input verification:
+
+- `evidence-x11-screen-in-wayland.png` shows the X11 `:8` screen (xeyes/xclock) rendered
+  through the Wayland viewer, captured from the live `:7` mirror.
+- Input test with `xev` on `:8`: Wayland key/pointer injection produced `KeyPress Escape`,
+  `MotionNotify`, `ButtonPress`, and `ButtonRelease` on the X11 side.
+
+Limits: `:8` is Xvfb (software-only, no GPU GL); the viewer is a screen window, not a complete
+X11 desktop environment; no Xwayland-rootful or compositor-level zero-copy path was added.
+
+## Larger optimization: rootful Xwayland (GPU, native input; 2026-12-18)
+
+The reverse-viewer path above is the fallback. The preferred X11-in-Wayland path is a
+**rootful Xwayland** screen, which keeps rendering on the open GPU and needs no Xvfb, no
+capture loop, and no XTEST viewer:
+
+```sh
+system/open-stack/native-wayland/system/xwayland-screen.sh :8 1024x768 &
+DISPLAY=:8 xeyes -geometry 280x200+60+60 -fg red -bg black &
+DISPLAY=:8 xclock -geometry 200x200+760+80 -fg white -bg '#301020' &
+```
+
+Verified with Xwayland 24.1.6 (default rootful mode; `-rootful` is not an option in this
+build):
+
+- `DISPLAY=:8 glxinfo -B` reports direct rendering and
+  `zink Vulkan 1.3(PowerVR B-Series BXM-4-64 MC1 ...)`, accelerated.
+- Native KWin input reaches X11: `xev` on `:8` saw Wayland-injected Escape, motion,
+  button press/release.
+- Visual evidence: `evidence-xwayland-rootful-in-wayland.png` (1024x768 decorated window
+  over the Plasma desktop, captured through the :7 CRD mirror).
+- Idle Xwayland CPU measured ~0.0% in a 5 s sample; Xvfb + viewer is not needed.
+
+Important limitations found:
+
+- Launch in **windowed** mode (`-geometry 1024x768 -decorate`). With `-fullscreen`, KWin
+  appears to use direct scanout: KWin ScreenShot2 still showed the X11 content, while the
+  `:7` KMS bridge went black until the Xwayland process was stopped. Windowed mode keeps the
+  KMS bridge live at the cost of a decorated window rather than true fullscreen.
+- Xwayland rootful is a single fixed-size X screen; no full desktop session/WM inside it.
+- The fallback Xvfb viewer remains in `tools/x11-screen-view.c` for environments without a
+  usable rootful Xwayland; its XDamage idling and separate-display input loop are unchanged.
+
+### PBO readback attempt (2026-12-18)
+
+A double-PBO `glReadPixels` -> map/memcpy path was compiled and tested against a separate
+`:9` Xvfb while the production capture ran:
+
+- baseline (`CAPTURE_ALWAYS=1`): ~57 fps, ~72% of one core in the test process;
+- PBO variant: ~38 fps, ~90% of one core, readback ~26 ms/frame;
+- source reverted. The extra map/copy path is worse on this zink/PowerVR stack.
+
+The Wayland->X11 CRD bridge therefore still needs `CAPTURE_ALWAYS=1` and costs ~50-60% of
+one core at ~60 fps; the GPU rootful Xwayland path above is the fast/low-idle alternative
+for the X11-screen-in-Wayland direction, not for the KMS mirror direction.
+
+## GPU KMS mirror into X11 (2026-12-18)
+
+`tools/kms-x11-mirror.c` imports the KMS scanout dma-buf into an EGL/X11 context on a
+rootful Xwayland display and draws it directly to an X11 window (GPU scaling, no
+`glReadPixels`, no Xvfb):
+
+```sh
+/usr/local/bin/xwayland-screen :8 1024x768 &
+sudo /usr/local/bin/kms-x11-mirror-start :8
+```
+
+Verified on the open stack:
+
+- Mirror process runs as root (PRIME handle export); EGL/X11 renderer is
+  `zink Vulkan 1.3(PowerVR B-Series ...)`.
+- ~58-60 fps at 1024x768, mirror CPU **~12-14%** of one core; Xwayland ~6-7%; no Xvfb and no
+  CPU readback.
+- `DISPLAY=:8` capture (`ffmpeg x11grab`) shows the live Wayland desktop; vertical
+  orientation corrected by the shader; KWin saves the expected image.
+- The X11 root is a real rootful Xwayland screen, so X11-only apps can read it and can
+  open their own windows there; those windows appear in the outer Wayland screen too.
+- Because the rootful Xwayland screen is itself visible in Wayland and the mirror shows
+  the Wayland scanout, the visible result is recursive (screen-in-screen). For a
+  non-recursive X11 reader, hide/minimize the Xwayland window or use a separate X11
+  display; X11 apps remain functional on the visible `:8` screen.
+- Input to the mirror background still needs the existing XRecord→libei relay pointed at
+  `:8`; X11 apps on `:8` receive input directly through Xwayland.
+
+### Fullscreen / windowed / no-GPU status (2026-12-18)
+
+- **Windowed:** both directions work. Rootful Xwayland 1024x768 (-decorate) displays X11
+  apps in Wayland with native input; the KMS mirror renders the Wayland desktop into that
+  X11 screen at ~58-60 fps (~12-14% mirror CPU, ~6-7% Xwayland).
+- **Fullscreen:** a fullscreen rootful Xwayland window (or a full-size undecorated
+  Xwayland window covering the output) engages KWin direct scanout. The X11 app content
+  is still visible in KWin, but the KMS primary capture goes black, so the KMS mirror
+  cannot read the screen. Keeping the Xwayland window decorated/windowed avoids this.
+  Fixing fullscreen requires disabling/patching KWin direct scanout or an X11 sink that
+  is not the scanout primary; not implemented.
+- **CPU reduction:** lowering the mirror loop to 30 fps should roughly halve its CPU cost
+  but also halves the visible frame rate; no FPS switch was added in this pass.
+- **No-GPU fallback:** `kms-x11-mirror` requires EGL/PRIME/dmabuf import and was not
+  validated without the open GPU. The software fallbacks remain Xvfb +
+  `tools/x11-screen-view.c` for X11-in-Wayland and the portal/SW bridge for Wayland-in-X11;
+  they are slower and not a full drop-in for the GPU mirror.
+
+## Fullscreen fix and full benchmark matrix (2026-12-18)
+
+**Fullscreen fix:** launching Xwayland with `-fullscreen` triggers KWin direct scanout, which
+hides Xwayland's GLX/EGL surfaces from KMS capture and the GPU mirror. Use a **borderless
+full-size** Xwayland window instead: `xwayland-screen :8 fullscreen` sets `-geometry` to
+the current output size with no `-fullscreen` flag and no decorations. Verified at
+1280x1024: xeyes + glxgears fill the screen and are visible through the `:7` KMS mirror
+(and KWin screenshot), unlike the native `-fullscreen` mode. `native-fullscreen` is kept
+as an explicit unstable option.
+
+**Benchmark matrix** (`tools/bridge-bench.sh`, raw data in `benchmarks/bridge-bench-*.csv`):
+all 11 unique HDMI modes (640x480 … 4096x2160) x {windowed, borderless, fullscreen} x
+{vsync on, off} x both directions, 132 rows per pass.
+
+- Direction A = X11 app in Wayland: Xwayland GLX swap benchmark (`tools/x11-swap-bench.c`)
+  on `:8`, `vblank_mode` on/off.
+- Direction B = Wayland in X11: GPU `kms-x11-mirror` on `:8`, `--vsync on/off`, fps and CPU.
+- Pass 1 = native `-fullscreen`; pass 2 = the borderless-full-size fullscreen fix.
+- No failed cases in either pass. Vsync on: median ~59-60 fps both directions and modes,
+  dropping at 4K to ~48-54 fps (mirror) / ~55-80 fps with vsync off.
+  Vsync off: A reaches 29-928 fps across modes/resolutions; B reaches 23-581 fps, mirror
+  CPU ~44-62% at the highest rates. At 1280x1024 fixed: A 60/59.8/59.9 fps vsync-on and
+  457/452/447 fps vsync-off (windowed/borderless/fullscreen); B 58.8 fps vsync-on (mirror
+  CPU ~25-27%) and 334/352/330 fps vsync-off (~44-54% CPU).
+- Small resolutions show higher per-core CPU percentages in `ps` because the 2 s samples
+  include startup; the mirror's throughput scaling is visible in the fps columns.
+
+**Operational caveats found while running the matrix:**
+
+- Switching the KWin output mode repeatedly while Xwayland sessions are open can exhaust
+  CMA (`CmaFree` fell to ~68 kB) and make `kscreen-doctor` mode changes fail with
+  `DRM_IOCTL_MODE_CREATE_DUMB failed: Cannot allocate memory`. Killing the Xwayland
+  session frees the CMA, and a reboot restores it.
+- After a KWin mode change, `drm-capture :7` can hold a stale cached fb id and show a
+  frozen frame; restarting `crd-fallback-x7.service` (which restarts the capture) restores
+  the live `:7` image. `bridge-bench.sh` stops Xwayland between cases.
+- Mode switching is saved in `kwinoutputconfig.json`; the board was restored to
+  1280x1024@60 after the matrix.
+
+**App tests:**
+
+- X11-only app on Wayland: `xeyes` (and `glxgears`) ran on rootful Xwayland `:8` in
+  fullscreen borderless mode, visible in the `:7` capture; `xev` on `:8` received
+  Wayland-injected Escape, motion and button events.
+- Wayland-only app on X11: `weston-simple-shm` ran in the Wayland session and appeared in
+  the `:8` mirror output (Wayland desktop captured by `kms-x11-mirror`); the Xwayland
+  window itself is visible in the mirrored desktop, so the picture is recursive by design.
+
+## Single X11 capture screen prototype (no Xvfb)
+
+`system/xwayland-capture-screen.sh` + `tools/kwin-minimize-xwayland.js` replace the
+`:7` Xvfb + `drm-capture` pair with one rootful Xwayland display (`:8`) that also holds
+the GPU mirror:
+
+- Xwayland `:8` runs borderless full-size (output geometry, no `-fullscreen`).
+- A KWin script (loaded through `org.kde.KWin /Scripting`) minimizes the Xwayland
+  toplevel (`caption` starts with `Xwayland on :`; `windowAdded` handler also catches
+  later maps). X11 apps still render into `:8`, but the Wayland scanout no longer
+  contains the Xwayland window, so the mirror output is not recursive.
+- `kms-x11-mirror` renders the Wayland scanout into `:8`; X11 apps and readers
+  (x11grab, CRD host) use `:8` directly — no Xvfb, no CPU readback.
+
+Verified on the board (1280x1024, clean boot):
+- `xshot.py :8` showed the full Wayland desktop without recursion (minimize verified
+  in KWin: `min=true`); KMS `:7` capture showed the same desktop.
+- CRD host (`acct1` config) connected to `DISPLAY=:8` and logged
+  `Host ready to receive connections.` while mirror rendered at ~60 fps.
+- The KWin minimize script must run after Xwayland's toplevel is mapped; the launcher
+  now sleeps 2 s and the script also watches `workspace.windowAdded`.
+
+**Not promoted to default:** production still uses Xvfb `:7` + `drm-capture`. The
+single-screen mode still needs the CRD scripts/services, input bridge, and boot
+ordering moved from `:7` to `:8`. Note also that frequent mode switching / large
+Xwayland screens can exhaust the 256 MB CMA pool (`DRM_IOCTL_MODE_CREATE_DUMB failed:
+Cannot allocate memory`, KWin swapchain allocation failure, black scanout); a reboot
+restores it and `kms-x11-mirror` + Xwayland on a fresh boot stayed at ~60 fps.
+
+## Production switch to single Xwayland capture screen :99 (2026-12-18)
+
+The board now runs the CRD bridge on one rootful Xwayland display, `:99` (X11 display
+numbers `:1`..`:65535` are valid; `:99` avoids colliding with `:0` rootless Xwayland).
+No Xvfb is used; the old `crd-fallback-x7`, `crd-mirror-x7-acct2` and
+`wayland-input-bridge-libei` units are disabled for rollback.
+
+- `crd-capture-x99.service` runs `crd-capture-x99.sh` as root: waits for KWin, starts
+  `Xwayland :99` as radxa via `xwayland-screen :99 native-fullscreen` (full output
+  geometry), loads the KWin minimizer so the Xwayland toplevel is hidden from the
+  Wayland scanout, then supervises `kms-x11-mirror :99 --vsync off --fps 60` (root,
+  PRIME export). `native-fullscreen` keeps the X11 screen exactly at the output size
+  (a borderless window gets clamped to the work area, 1280x981 with the panel).
+- Because a minimized Xwayland surface is throttled by KWin frame callbacks, the
+  mirror runs with vsync off and a 60 fps software cap; it sustains 60.0 fps while
+  hidden (vsync-on dropped to ~1 fps).
+- `crd-mirror-x99.service` (root, acct1/jon) and `crd-mirror-x99-acct2.service`
+  (radxa, acct2/ayie0690) both set `DISPLAY=:99`, so both CRD accounts read the same
+  X11 screen (the minimized Xwayland screen mirrored from the Wayland output), with
+  Xwayland `-ac` so no XAUTHORITY is needed. Both logged
+  `Host ready to receive connections.`.
+- `wayland-input-bridge-x99.service` runs `input_bridge.py --display :99` (XRecord on
+  :99 -> libei RemoteDesktop portal -> KWin). It focuses the KDE portal dialog with a
+  KWin scripting call and presses Share through uinput; if the Screen Sharing chooser
+  is shown it clicks the HDMI card (`1280x1024` layout) first. Verified reaching
+  `libei: READY ... region=0,0 1280x1024` and `XRecord enabled`.
+- The user autostart `~/.config/autostart/wayland-bridge.desktop` (`bridge.py --mode sw`,
+  which created a second Xvfb `:7`) is removed; its backup lives at
+  `~/.local/share/wayland-bridge.desktop.disabled`. (Renaming it inside
+  `~/.config/autostart/` still gets picked up by Plasma's systemd generator.)
+- Current boot state: `Xwayland :99` 1280x1024, mirror 60 fps, both CRD hosts ready,
+  input bridge READY, only `/tmp/.X11-unix/X0` and `X99`, 0 failed units.
+- On a warm reboot `mesa-open-boot-check.service` can fail if the powervr platform
+  driver binds after the check ran; restarting the service clears it (the driver is
+  `powervr`).
+
+Hazard: the 256 MB CMA pool is tight with the open PowerVR driver + KWin; CMA free was
+36-68 MB after boot. Repeated Xwayland sessions/mode switches accumulate KWin-held
+dma-buf references (5 MB each) and can exhaust CMA (mirror stalls, KWin `CREATE_DUMB`
+failures); a reboot clears it. Avoid repeatedly restarting the capture service.
+
+## Fix: CRD flicker/stale frames on :99 (2026-12-18)
+
+Symptom: during YouTube playback the CRD client flickered and showed previous frames
+(RTC stats: 9 fps, freezeCount 49, capture time 30-80 ms per frame).
+
+Root cause: the GPU mirror drew into a **minimized** rootful Xwayland window via
+GLX/EGL. Xwayland/CRD X11 capture then took ~33 ms per `XShmGetImage` on the
+GPU-backed rootful screen (~30 grabs/s), and the minimized Xwayland surface only
+produced ~15 screen updates/s, so CRD captured mostly stale/partial frames.
+
+Fix: `crd-capture-x99.sh` now runs Xwayland `:99` as **root with `-glamor off`**
+(software X11 screen: fast memory-backed XShmGetImage, ~5.7 ms per grab, 170+ grabs/s)
+and renders the KMS scanout with `drm-capture :99 0` (GPU EGL + glReadPixels + XShm
+into the Xwayland root), still hidden via the KWin minimizer. Root Xwayland also makes
+XShm work for both CRD hosts (acct1 root, acct2 radxa). Verified: `:99` shows the live
+desktop/YouTube, both hosts `Host ready`, input bridge `libei: READY` + `XRecord enabled`.
+
+Cost: `drm-capture` uses ~50-80% of one core plus ~13% Xwayland (the earlier GLX mirror
+used ~11% but could not feed CRD correctly). `CAPTURE_ALWAYS=1` is required.
