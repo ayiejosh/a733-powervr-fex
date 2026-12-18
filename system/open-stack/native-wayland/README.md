@@ -1794,3 +1794,48 @@ blocked on kernel source and HDR 1280 remains 37-39fps.
 The CEC adapter registers rc0/input9 "sunxi_cec" with Handlers=kbd event9 and a full KEY bitmap, and the
 claimed logical address has "Allow RC Passthrough". So TV remote keys are already injected into the desktop
 through the kernel CEC RC driver; a libcec/uinput bridge is not required. CEC playback service remains.
+
+## Reverse viewer: X11 screen inside Wayland (2026-12-18)
+
+The CRD bridge above is Wayland -> X11 (Xvfb :7). For the opposite direction, the separate
+X11 display `:8` can be shown as a native Wayland window with live input:
+
+```sh
+# Xvfb :8 is a separate X11 screen; do not point it at the CRD mirror :7
+sudo Xvfb :8 -screen 0 1280x1024x24 -shmem -nolisten tcp -ac &
+DISPLAY=:8 xeyes -geometry 320x220+80+80 -fg white -bg '#102030' &
+DISPLAY=:8 xclock -geometry 220x220+850+100 -fg white -bg '#301020' &
+
+# Build once (xdg-shell generated header is not committed)
+cd system/open-stack/native-wayland/tools
+wayland-scanner client-header /usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml xdg-shell-client-protocol.h
+wayland-scanner private-code /usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml xdg-shell-protocol.c
+gcc -O2 -o x11-screen-view x11-screen-view.c xdg-shell-protocol.c \
+  $(pkg-config --cflags --libs wayland-client x11 xext xtst xdamage xfixes)
+
+XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 DISPLAY=:8 \
+  ./x11-screen-view --display :8 --fps 30
+```
+
+The viewer maps the X11 root 1:1 into a fullscreen Wayland surface, forwards Wayland pointer,
+wheel, button, and key events to XTEST on `:8`, and redraws only when XDamage reports a change
+(plus a 1 s refresh fallback). It targets a separate X11 display so it does not form an input
+feedback loop with the `:7` CRD input relay.
+
+Measured before/after the viewer change:
+
+- Viewer at a fixed 30 fps (no XDamage): **6-11 %** of one core; with XDamage: **0.2-0.3 %** idle.
+- `drm-capture :7` idle with `CAPTURE_ALWAYS=1`: **47-59 %** of one core, 53 fps (duplicate
+  Wayland frames). On KWin Wayland, `CAPTURE_ALWAYS=0` lets the unchanged-buffer skip work:
+  **~1.8-4.5 %** idle, ~0.5-0.7 fps while static; motion still captures and updates.
+- Xorg X11 mode still uses `CAPTURE_ALWAYS=1` because it renders in place with the same fb id.
+
+Visual and input verification:
+
+- `evidence-x11-screen-in-wayland.png` shows the X11 `:8` screen (xeyes/xclock) rendered
+  through the Wayland viewer, captured from the live `:7` mirror.
+- Input test with `xev` on `:8`: Wayland key/pointer injection produced `KeyPress Escape`,
+  `MotionNotify`, `ButtonPress`, and `ButtonRelease` on the X11 side.
+
+Limits: `:8` is Xvfb (software-only, no GPU GL); the viewer is a screen window, not a complete
+X11 desktop environment; no Xwayland-rootful or compositor-level zero-copy path was added.

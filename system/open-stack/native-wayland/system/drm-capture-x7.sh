@@ -16,8 +16,11 @@ disown 2>/dev/null || true
 su -s /bin/sh radxa -c "DISPLAY=:7 XAUTHORITY=$AUTH xsetroot -cursor_name left_ptr" 2>/dev/null || true
 su -s /bin/sh radxa -c "XCURSOR_PATH=/usr/share/icons XCURSOR_THEME=breeze XCURSOR_SIZE=24 DISPLAY=:7 XAUTHORITY=$AUTH /usr/local/bin/setcursor :7" 2>/dev/null || true
 SOFT=""; [ "${CAPTURE_SOFTWARE:-0}" = "1" ] && SOFT="LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe"
+# Xorg renders in place (same fb id); KWin Wayland flips buffers.
+ALWAYS=1
+pgrep -x kwin_wayland >/dev/null 2>&1 && ALWAYS=0
 while :; do
-  taskset -c 6-7 env CAPTURE_ALWAYS=1 $SOFT DISPLAY=:7 XAUTHORITY="$AUTH" \
+  taskset -c 6-7 env CAPTURE_ALWAYS=$ALWAYS $SOFT DISPLAY=:7 XAUTHORITY="$AUTH" \
     LD_LIBRARY_PATH=/opt/mesa-native/lib/aarch64-linux-gnu \
     LIBGL_DRIVERS_PATH=/opt/mesa-native/lib/aarch64-linux-gnu/dri \
     VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/zz-powervr-open.json \
