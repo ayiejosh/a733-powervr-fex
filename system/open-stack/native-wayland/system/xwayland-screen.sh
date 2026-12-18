@@ -40,4 +40,4 @@ case "$MODE" in
 esac
 echo "Xwayland $DISP $MODE geometry=$GEOM"
 # shellcheck disable=SC2086
-exec /usr/bin/Xwayland "$DISP" -geometry "$GEOM" $EXTRA -ac -nolisten tcp
+exec /usr/bin/Xwayland "$DISP" -geometry "$GEOM" $EXTRA -ac -nolisten tcp ${XWAYLAND_EXTRA_ARGS:-}

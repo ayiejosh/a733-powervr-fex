@@ -44,7 +44,11 @@ trap 'kill "$XW" "$MIRROR" 2>/dev/null' EXIT
 wait_kwin || exit 1
 # Clears a stale X11 socket left by a crashed Xwayland.
 pgrep -f '^Xwayland :99 ' >/dev/null 2>&1 || rm -f /tmp/.X11-unix/X99
-as_user /usr/local/bin/xwayland-screen "$DISP" native-fullscreen >>"$LOG" 2>&1 &
+# Rootful Xwayland runs as root with software glamor: the X11 screen is plain
+# memory, so CRD/X11 capture is fast, and root XShm matches the root drm-capture.
+env XDG_RUNTIME_DIR="$RUNTIME" WAYLAND_DISPLAY=wayland-0 \
+  DBUS_SESSION_BUS_ADDRESS="unix:path=$RUNTIME/bus" XWAYLAND_EXTRA_ARGS="-glamor off" \
+  /usr/local/bin/xwayland-screen "$DISP" native-fullscreen >>"$LOG" 2>&1 &
 XW=$!
 # Waits until the X11 display answers.
 for i in $(seq 1 100); do
@@ -57,11 +61,16 @@ sleep 2
 minimize_xwayland
 # Supervises the GPU mirror while Xwayland is alive.
 while kill -0 "$XW" 2>/dev/null; do
-  /usr/local/bin/kms-x11-mirror-start "$DISP" --vsync off --fps 60 >>"$LOG" 2>&1 &
+  DISPLAY="$DISP" CAPTURE_ALWAYS=1 \
+    LD_LIBRARY_PATH=/opt/mesa-native/lib/aarch64-linux-gnu \
+    LIBGL_DRIVERS_PATH=/opt/mesa-native/lib/aarch64-linux-gnu/dri \
+    VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/zz-powervr-open.json \
+    PVR_I_WANT_A_BROKEN_VULKAN_DRIVER=1 \
+    /usr/local/bin/drm-capture "$DISP" 0 >>"$LOG" 2>&1 &
   MIRROR=$!
   wait "$MIRROR"
   rc=$?
-  echo "capture: mirror exited rc=$rc" >>"$LOG"
+  echo "capture: drm-capture exited rc=$rc" >>"$LOG"
   kill -0 "$XW" 2>/dev/null || break
   sleep 2
 done

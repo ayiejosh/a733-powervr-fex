@@ -2051,3 +2051,23 @@ Hazard: the 256 MB CMA pool is tight with the open PowerVR driver + KWin; CMA fr
 36-68 MB after boot. Repeated Xwayland sessions/mode switches accumulate KWin-held
 dma-buf references (5 MB each) and can exhaust CMA (mirror stalls, KWin `CREATE_DUMB`
 failures); a reboot clears it. Avoid repeatedly restarting the capture service.
+
+## Fix: CRD flicker/stale frames on :99 (2026-12-18)
+
+Symptom: during YouTube playback the CRD client flickered and showed previous frames
+(RTC stats: 9 fps, freezeCount 49, capture time 30-80 ms per frame).
+
+Root cause: the GPU mirror drew into a **minimized** rootful Xwayland window via
+GLX/EGL. Xwayland/CRD X11 capture then took ~33 ms per `XShmGetImage` on the
+GPU-backed rootful screen (~30 grabs/s), and the minimized Xwayland surface only
+produced ~15 screen updates/s, so CRD captured mostly stale/partial frames.
+
+Fix: `crd-capture-x99.sh` now runs Xwayland `:99` as **root with `-glamor off`**
+(software X11 screen: fast memory-backed XShmGetImage, ~5.7 ms per grab, 170+ grabs/s)
+and renders the KMS scanout with `drm-capture :99 0` (GPU EGL + glReadPixels + XShm
+into the Xwayland root), still hidden via the KWin minimizer. Root Xwayland also makes
+XShm work for both CRD hosts (acct1 root, acct2 radxa). Verified: `:99` shows the live
+desktop/YouTube, both hosts `Host ready`, input bridge `libei: READY` + `XRecord enabled`.
+
+Cost: `drm-capture` uses ~50-80% of one core plus ~13% Xwayland (the earlier GLX mirror
+used ~11% but could not feed CRD correctly). `CAPTURE_ALWAYS=1` is required.
