@@ -1,6 +1,8 @@
 [Unit]
 Description=IRQ affinity: GPU/storage on big cores, constant samplers on little cores
 After=display-manager.service multi-user.target
+# irqbalance periodically rebalances every IRQ back onto CPU0, undoing these pins.
+Conflicts=irqbalance.service
 
 [Service]
 Type=oneshot
