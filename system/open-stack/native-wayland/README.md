@@ -1839,3 +1839,36 @@ Visual and input verification:
 
 Limits: `:8` is Xvfb (software-only, no GPU GL); the viewer is a screen window, not a complete
 X11 desktop environment; no Xwayland-rootful or compositor-level zero-copy path was added.
+
+## Larger optimization: rootful Xwayland (GPU, native input; 2026-12-18)
+
+The reverse-viewer path above is the fallback. The preferred X11-in-Wayland path is a
+**rootful Xwayland** screen, which keeps rendering on the open GPU and needs no Xvfb, no
+capture loop, and no XTEST viewer:
+
+```sh
+system/open-stack/native-wayland/system/xwayland-screen.sh :8 1024x768 &
+DISPLAY=:8 xeyes -geometry 280x200+60+60 -fg red -bg black &
+DISPLAY=:8 xclock -geometry 200x200+760+80 -fg white -bg '#301020' &
+```
+
+Verified with Xwayland 24.1.6 (default rootful mode; `-rootful` is not an option in this
+build):
+
+- `DISPLAY=:8 glxinfo -B` reports direct rendering and
+  `zink Vulkan 1.3(PowerVR B-Series BXM-4-64 MC1 ...)`, accelerated.
+- Native KWin input reaches X11: `xev` on `:8` saw Wayland-injected Escape, motion,
+  button press/release.
+- Visual evidence: `evidence-xwayland-rootful-in-wayland.png` (1024x768 decorated window
+  over the Plasma desktop, captured through the :7 CRD mirror).
+- Idle Xwayland CPU measured ~0.0% in a 5 s sample; Xvfb + viewer is not needed.
+
+Important limitations found:
+
+- Launch in **windowed** mode (`-geometry 1024x768 -decorate`). With `-fullscreen`, KWin
+  appears to use direct scanout: KWin ScreenShot2 still showed the X11 content, while the
+  `:7` KMS bridge went black until the Xwayland process was stopped. Windowed mode keeps the
+  KMS bridge live at the cost of a decorated window rather than true fullscreen.
+- Xwayland rootful is a single fixed-size X screen; no full desktop session/WM inside it.
+- The fallback Xvfb viewer remains in `tools/x11-screen-view.c` for environments without a
+  usable rootful Xwayland; its XDamage idling and separate-display input loop are unchanged.
