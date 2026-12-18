@@ -2010,3 +2010,39 @@ ordering moved from `:7` to `:8`. Note also that frequent mode switching / large
 Xwayland screens can exhaust the 256 MB CMA pool (`DRM_IOCTL_MODE_CREATE_DUMB failed:
 Cannot allocate memory`, KWin swapchain allocation failure, black scanout); a reboot
 restores it and `kms-x11-mirror` + Xwayland on a fresh boot stayed at ~60 fps.
+
+## Production switch to single Xwayland capture screen :99 (2026-12-18)
+
+The board now runs the CRD bridge on one rootful Xwayland display, `:99` (X11 display
+numbers `:1`..`:65535` are valid; `:99` avoids colliding with `:0` rootless Xwayland).
+No Xvfb is used; the old `crd-fallback-x7`, `crd-mirror-x7-acct2` and
+`wayland-input-bridge-libei` units are disabled for rollback.
+
+- `crd-capture-x99.service` runs `crd-capture-x99.sh` as root: waits for KWin, starts
+  `Xwayland :99` as radxa via `xwayland-screen :99 native-fullscreen` (full output
+  geometry), loads the KWin minimizer so the Xwayland toplevel is hidden from the
+  Wayland scanout, then supervises `kms-x11-mirror :99 --vsync off --fps 60` (root,
+  PRIME export). `native-fullscreen` keeps the X11 screen exactly at the output size
+  (a borderless window gets clamped to the work area, 1280x981 with the panel).
+- Because a minimized Xwayland surface is throttled by KWin frame callbacks, the
+  mirror runs with vsync off and a 60 fps software cap; it sustains 60.0 fps while
+  hidden (vsync-on dropped to ~1 fps).
+- `crd-mirror-x99.service` (root, acct1/jon) and `crd-mirror-x99-acct2.service`
+  (radxa, acct2/ayie0690) both set `DISPLAY=:99`, so both CRD accounts read the same
+  X11 screen (the minimized Xwayland screen mirrored from the Wayland output), with
+  Xwayland `-ac` so no XAUTHORITY is needed. Both logged
+  `Host ready to receive connections.`.
+- `wayland-input-bridge-x99.service` runs `input_bridge.py --display :99` (XRecord on
+  :99 -> libei RemoteDesktop portal -> KWin). It focuses the KDE portal dialog with a
+  KWin scripting call and presses Share through uinput; if the Screen Sharing chooser
+  is shown it clicks the HDMI card (`1280x1024` layout) first. Verified reaching
+  `libei: READY ... region=0,0 1280x1024` and `XRecord enabled`.
+- The user autostart `~/.config/autostart/wayland-bridge.desktop` (`bridge.py --mode sw`,
+  which created a second Xvfb `:7`) is disabled as `wayland-bridge.desktop.disabled`.
+- Current boot state: `Xwayland :99` 1280x1024, mirror 60 fps, both CRD hosts ready,
+  input bridge READY, only `/tmp/.X11-unix/X0` and `X99`, 0 failed units.
+
+Hazard: the 256 MB CMA pool is tight with the open PowerVR driver + KWin; CMA free was
+36-68 MB after boot. Repeated Xwayland sessions/mode switches accumulate KWin-held
+dma-buf references (5 MB each) and can exhaust CMA (mirror stalls, KWin `CREATE_DUMB`
+failures); a reboot clears it. Avoid repeatedly restarting the capture service.

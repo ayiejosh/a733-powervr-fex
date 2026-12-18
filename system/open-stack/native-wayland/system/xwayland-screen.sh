@@ -29,7 +29,13 @@ case "$MODE" in
         sed -n 's/.*Geometry: *[0-9]*,[0-9]* *\([0-9]*x[0-9]*\).*/\1/p' | head -1)
     fi
     GEOM="${GEOM:-1280x1024}"; EXTRA="" ;;
-  native-fullscreen) GEOM="${GEOM:-1024x768}"; EXTRA="-fullscreen" ;;
+  native-fullscreen)
+    if [ -z "$GEOM" ]; then
+      GEOM=$(env QT_QPA_PLATFORM=wayland kscreen-doctor -o 2>/dev/null |
+        sed 's/\x1b\[[0-9;]*m//g' |
+        sed -n 's/.*Geometry: *[0-9]*,[0-9]* *\([0-9]*x[0-9]*\).*/\1/p' | head -1)
+    fi
+    GEOM="${GEOM:-1280x1024}"; EXTRA="-fullscreen" ;;
   *) echo "mode must be windowed|borderless|fullscreen|native-fullscreen" >&2; exit 2 ;;
 esac
 echo "Xwayland $DISP $MODE geometry=$GEOM"
