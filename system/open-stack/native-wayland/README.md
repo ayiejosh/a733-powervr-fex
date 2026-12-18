@@ -2038,9 +2038,14 @@ No Xvfb is used; the old `crd-fallback-x7`, `crd-mirror-x7-acct2` and
   is shown it clicks the HDMI card (`1280x1024` layout) first. Verified reaching
   `libei: READY ... region=0,0 1280x1024` and `XRecord enabled`.
 - The user autostart `~/.config/autostart/wayland-bridge.desktop` (`bridge.py --mode sw`,
-  which created a second Xvfb `:7`) is disabled as `wayland-bridge.desktop.disabled`.
+  which created a second Xvfb `:7`) is removed; its backup lives at
+  `~/.local/share/wayland-bridge.desktop.disabled`. (Renaming it inside
+  `~/.config/autostart/` still gets picked up by Plasma's systemd generator.)
 - Current boot state: `Xwayland :99` 1280x1024, mirror 60 fps, both CRD hosts ready,
   input bridge READY, only `/tmp/.X11-unix/X0` and `X99`, 0 failed units.
+- On a warm reboot `mesa-open-boot-check.service` can fail if the powervr platform
+  driver binds after the check ran; restarting the service clears it (the driver is
+  `powervr`).
 
 Hazard: the 256 MB CMA pool is tight with the open PowerVR driver + KWin; CMA free was
 36-68 MB after boot. Repeated Xwayland sessions/mode switches accumulate KWin-held
