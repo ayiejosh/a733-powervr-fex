@@ -21,6 +21,8 @@ if [ ! -e "/tmp/.X11-unix/X$NUM" ]; then
   done
 fi
 DISPLAY="$DISP" xdpyinfo >/dev/null 2>&1 || { echo "$DISP unavailable" >&2; exit 1; }
+# Give KWin a moment to map the Xwayland toplevel before loading the minimizer.
+sleep 2
 if [ -x "$XW_SCRIPT" ] && [ -f "$MIN_JS" ]; then
   qdbus6 org.kde.KWin /Scripting loadScript "$MIN_JS" >/dev/null 2>&1 || true
   qdbus6 org.kde.KWin /Scripting start >/dev/null 2>&1 || true

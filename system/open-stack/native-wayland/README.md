@@ -1981,3 +1981,32 @@ all 11 unique HDMI modes (640x480 … 4096x2160) x {windowed, borderless, fullsc
 - Wayland-only app on X11: `weston-simple-shm` ran in the Wayland session and appeared in
   the `:8` mirror output (Wayland desktop captured by `kms-x11-mirror`); the Xwayland
   window itself is visible in the mirrored desktop, so the picture is recursive by design.
+
+## Single X11 capture screen prototype (no Xvfb)
+
+`system/xwayland-capture-screen.sh` + `tools/kwin-minimize-xwayland.js` replace the
+`:7` Xvfb + `drm-capture` pair with one rootful Xwayland display (`:8`) that also holds
+the GPU mirror:
+
+- Xwayland `:8` runs borderless full-size (output geometry, no `-fullscreen`).
+- A KWin script (loaded through `org.kde.KWin /Scripting`) minimizes the Xwayland
+  toplevel (`caption` starts with `Xwayland on :`; `windowAdded` handler also catches
+  later maps). X11 apps still render into `:8`, but the Wayland scanout no longer
+  contains the Xwayland window, so the mirror output is not recursive.
+- `kms-x11-mirror` renders the Wayland scanout into `:8`; X11 apps and readers
+  (x11grab, CRD host) use `:8` directly — no Xvfb, no CPU readback.
+
+Verified on the board (1280x1024, clean boot):
+- `xshot.py :8` showed the full Wayland desktop without recursion (minimize verified
+  in KWin: `min=true`); KMS `:7` capture showed the same desktop.
+- CRD host (`acct1` config) connected to `DISPLAY=:8` and logged
+  `Host ready to receive connections.` while mirror rendered at ~60 fps.
+- The KWin minimize script must run after Xwayland's toplevel is mapped; the launcher
+  now sleeps 2 s and the script also watches `workspace.windowAdded`.
+
+**Not promoted to default:** production still uses Xvfb `:7` + `drm-capture`. The
+single-screen mode still needs the CRD scripts/services, input bridge, and boot
+ordering moved from `:7` to `:8`. Note also that frequent mode switching / large
+Xwayland screens can exhaust the 256 MB CMA pool (`DRM_IOCTL_MODE_CREATE_DUMB failed:
+Cannot allocate memory`, KWin swapchain allocation failure, black scanout); a reboot
+restores it and `kms-x11-mirror` + Xwayland on a fresh boot stayed at ~60 fps.
