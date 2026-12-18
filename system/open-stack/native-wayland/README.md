@@ -1874,3 +1874,16 @@ Important limitations found:
 - Xwayland rootful is a single fixed-size X screen; no full desktop session/WM inside it.
 - The fallback Xvfb viewer remains in `tools/x11-screen-view.c` for environments without a
   usable rootful Xwayland; its XDamage idling and separate-display input loop are unchanged.
+
+### PBO readback attempt (2026-12-18)
+
+A double-PBO `glReadPixels` -> map/memcpy path was compiled and tested against a separate
+`:9` Xvfb while the production capture ran:
+
+- baseline (`CAPTURE_ALWAYS=1`): ~57 fps, ~72% of one core in the test process;
+- PBO variant: ~38 fps, ~90% of one core, readback ~26 ms/frame;
+- source reverted. The extra map/copy path is worse on this zink/PowerVR stack.
+
+The Wayland->X11 CRD bridge therefore still needs `CAPTURE_ALWAYS=1` and costs ~50-60% of
+one core at ~60 fps; the GPU rootful Xwayland path above is the fast/low-idle alternative
+for the X11-screen-in-Wayland direction, not for the KMS mirror direction.
