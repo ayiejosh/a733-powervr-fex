@@ -1825,10 +1825,12 @@ feedback loop with the `:7` CRD input relay.
 Measured before/after the viewer change:
 
 - Viewer at a fixed 30 fps (no XDamage): **6-11 %** of one core; with XDamage: **0.2-0.3 %** idle.
-- `drm-capture :7` idle with `CAPTURE_ALWAYS=1`: **47-59 %** of one core, 53 fps (duplicate
-  Wayland frames). On KWin Wayland, `CAPTURE_ALWAYS=0` lets the unchanged-buffer skip work:
-  **~1.8-4.5 %** idle, ~0.5-0.7 fps while static; motion still captures and updates.
-- Xorg X11 mode still uses `CAPTURE_ALWAYS=1` because it renders in place with the same fb id.
+- `drm-capture :7` idle with `CAPTURE_ALWAYS=1`: **47-59 %** of one core, 53 fps.
+- An attempted `CAPTURE_ALWAYS=0` Wayland-only idle skip lowered reported idle CPU to ~2-5%,
+  but a live test with an animating rootful-Xwayland window showed only ~1 fps reaching `:7`
+  while a separate `CAPTURE_ALWAYS=1` capture read the same screen at ~51 fps. The primary
+  CRTC buffer id was reused in place, so the skip dropped live updates. Reverted: all modes
+  keep `CAPTURE_ALWAYS=1` until capture can detect damage without skipping KWin frames.
 
 Visual and input verification:
 
