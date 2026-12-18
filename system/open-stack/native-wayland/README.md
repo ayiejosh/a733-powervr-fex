@@ -1915,3 +1915,21 @@ Verified on the open stack:
   display; X11 apps remain functional on the visible `:8` screen.
 - Input to the mirror background still needs the existing XRecord→libei relay pointed at
   `:8`; X11 apps on `:8` receive input directly through Xwayland.
+
+### Fullscreen / windowed / no-GPU status (2026-12-18)
+
+- **Windowed:** both directions work. Rootful Xwayland 1024x768 (-decorate) displays X11
+  apps in Wayland with native input; the KMS mirror renders the Wayland desktop into that
+  X11 screen at ~58-60 fps (~12-14% mirror CPU, ~6-7% Xwayland).
+- **Fullscreen:** a fullscreen rootful Xwayland window (or a full-size undecorated
+  Xwayland window covering the output) engages KWin direct scanout. The X11 app content
+  is still visible in KWin, but the KMS primary capture goes black, so the KMS mirror
+  cannot read the screen. Keeping the Xwayland window decorated/windowed avoids this.
+  Fixing fullscreen requires disabling/patching KWin direct scanout or an X11 sink that
+  is not the scanout primary; not implemented.
+- **CPU reduction:** lowering the mirror loop to 30 fps should roughly halve its CPU cost
+  but also halves the visible frame rate; no FPS switch was added in this pass.
+- **No-GPU fallback:** `kms-x11-mirror` requires EGL/PRIME/dmabuf import and was not
+  validated without the open GPU. The software fallbacks remain Xvfb +
+  `tools/x11-screen-view.c` for X11-in-Wayland and the portal/SW bridge for Wayland-in-X11;
+  they are slower and not a full drop-in for the GPU mirror.
