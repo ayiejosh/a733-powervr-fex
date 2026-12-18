@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -24,6 +25,9 @@ static int drmfd;
 static EGLDisplay egld; static EGLContext ctx; static EGLSurface surf;
 static GLuint prog, quad; static GLint u_tex;
 static int W, H;
+static int win_x, win_y;
+static int borderless;
+static Window win;
 
 static double now_s(void) {
     struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
@@ -35,7 +39,7 @@ static GLuint mkshader(GLenum type, const char *src) {
     if (!ok) { char b[512]; glGetShaderInfoLog(s, 512, NULL, b); fprintf(stderr, "shader: %s\n", b); return 0; }
     return s;
 }
-static int setup_gl(Display *dpy, Window win) {
+static int setup_gl(Display *dpy, Window w, int vsync) {
     egld = eglGetPlatformDisplay(EGL_PLATFORM_X11_KHR, dpy, NULL);
     if (egld == EGL_NO_DISPLAY || !eglInitialize(egld, NULL, NULL)) {
         fprintf(stderr, "egl init fail 0x%x\n", eglGetError()); return -1;
@@ -47,7 +51,7 @@ static int setup_gl(Display *dpy, Window win) {
     if (!eglChooseConfig(egld, at, &cfg, 1, &n) || n < 1) {
         fprintf(stderr, "no config 0x%x\n", eglGetError()); return -1;
     }
-    surf = eglCreateWindowSurface(egld, cfg, (EGLNativeWindowType)win, NULL);
+    surf = eglCreateWindowSurface(egld, cfg, (EGLNativeWindowType)w, NULL);
     if (surf == EGL_NO_SURFACE) { fprintf(stderr, "surface fail 0x%x\n", eglGetError()); return -1; }
     EGLint xa[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
     ctx = eglCreateContext(egld, cfg, EGL_NO_CONTEXT, xa);
@@ -66,16 +70,16 @@ static int setup_gl(Display *dpy, Window win) {
     glGenBuffers(1, &quad); glBindBuffer(GL_ARRAY_BUFFER, quad);
     glBufferData(GL_ARRAY_BUFFER, sizeof(verts), verts, GL_STATIC_DRAW);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
-    eglSwapInterval(egld, 0);
+    eglSwapInterval(egld, vsync ? 1 : 0);
     return 0;
 }
 static struct ent *get_ent(uint32_t fbid) {
     for (int i = 0; i < ncache; i++) if (cache[i].fb == fbid) return &cache[i];
     struct drm_mode_fb_cmd2 fb; memset(&fb, 0, sizeof fb);
     fb.fb_id = fbid; fb.flags = DRM_MODE_FB_MODIFIERS;
-    if (ioctl(drmfd, DRM_IOCTL_MODE_GETFB2, &fb) != 0) return NULL;
+    if (ioctl(drmfd, DRM_IOCTL_MODE_GETFB2, &fb) != 0) { if (getenv("MIRROR_DEBUG")) perror("GETFB2"); return NULL; }
     int fd = -1;
-    if (drmPrimeHandleToFD(drmfd, fb.handles[0], DRM_CLOEXEC | O_RDWR, &fd) != 0) return NULL;
+    if (drmPrimeHandleToFD(drmfd, fb.handles[0], DRM_CLOEXEC | O_RDWR, &fd) != 0) { if (getenv("MIRROR_DEBUG")) perror("PRIME"); return NULL; }
     PFNEGLCREATEIMAGEKHRPROC ci = (void *)eglGetProcAddress("eglCreateImageKHR");
     EGLint at[] = { EGL_WIDTH, (EGLint)fb.width, EGL_HEIGHT, (EGLint)fb.height,
         EGL_LINUX_DRM_FOURCC_EXT, (EGLint)fb.pixel_format,
@@ -83,7 +87,7 @@ static struct ent *get_ent(uint32_t fbid) {
         EGL_DMA_BUF_PLANE0_PITCH_EXT, (EGLint)fb.pitches[0], EGL_NONE };
     EGLImageKHR img = ci(egld, EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, NULL, at);
     close(fd);
-    if (img == EGL_NO_IMAGE_KHR) return NULL;
+    if (img == EGL_NO_IMAGE_KHR) { if (getenv("MIRROR_DEBUG")) fprintf(stderr, "eglCreateImage 0x%x fb=%u fmt=%s\n", eglGetError(), fb.fb_id, (const char*)&fb.pixel_format); return NULL; }
     struct ent *e = ncache < MAXC ? &cache[ncache++] : &cache[0];
     if (e->tex) glDeleteTextures(1, &e->tex);
     GLuint tex; glGenTextures(1, &tex); glBindTexture(GL_TEXTURE_2D, tex);
@@ -95,13 +99,27 @@ static struct ent *get_ent(uint32_t fbid) {
     return e;
 }
 int main(int argc, char **argv) {
-    const char *disp = argc > 1 ? argv[1] : ":8";
+    const char *disp = ":8";
+    int vsync = 1, fps_cap = 0; double duration = 0.0, stats = 5.0;
+    int i = 1;
+    if (i < argc && argv[i][0] != '-') disp = argv[i++];
+    for (; i < argc; i++) {
+        if (!strcmp(argv[i], "--vsync") && i + 1 < argc) vsync = strcmp(argv[++i], "off") != 0;
+        else if (!strcmp(argv[i], "--fps") && i + 1 < argc) fps_cap = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--duration") && i + 1 < argc) duration = atof(argv[++i]);
+        else if (!strcmp(argv[i], "--stats") && i + 1 < argc) stats = atof(argv[++i]);
+        else if (!strcmp(argv[i], "--borderless")) borderless = 1;
+        else if (!strcmp(argv[i], "--x") && i + 1 < argc) win_x = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--y") && i + 1 < argc) win_y = atoi(argv[++i]);
+        else { fprintf(stderr, "usage: %s [DISPLAY] [--vsync on|off] [--fps N] [--duration S] [--stats S]\n", argv[0]); return 2; }
+    }
+    (void)borderless;
     drmfd = open("/dev/dri/card0", O_RDWR);
     if (drmfd < 0) { perror("card0"); return 1; }
     drmModeRes *res = drmModeGetResources(drmfd);
     uint32_t crtc = 0, sw = 0, sh = 0;
-    for (int i = 0; res && i < res->count_crtcs; i++) {
-        drmModeCrtc *c = drmModeGetCrtc(drmfd, res->crtcs[i]);
+    for (int k = 0; res && k < res->count_crtcs; k++) {
+        drmModeCrtc *c = drmModeGetCrtc(drmfd, res->crtcs[k]);
         if (c && c->mode.hdisplay) { crtc = c->crtc_id; sw = c->mode.hdisplay; sh = c->mode.vdisplay; drmModeFreeCrtc(c); break; }
         if (c) drmModeFreeCrtc(c);
     }
@@ -112,13 +130,13 @@ int main(int argc, char **argv) {
     Window root = RootWindow(dpy, screen);
     XWindowAttributes wa; XGetWindowAttributes(dpy, root, &wa);
     W = wa.width; H = wa.height;
-    Window win = XCreateSimpleWindow(dpy, root, 0, 0, W, H, 0, 0, 0);
+    win = XCreateSimpleWindow(dpy, root, win_x, win_y, W, H, 0, 0, 0);
     XStoreName(dpy, win, "A733 KMS mirror");
     XSelectInput(dpy, win, ExposureMask | StructureNotifyMask);
     XMapWindow(dpy, win);
     XFlush(dpy);
-    if (setup_gl(dpy, win) != 0) return 1;
-    fprintf(stderr, "mirror %s: kms=%ux%u x11=%dx%d\n", disp, sw, sh, W, H);
+    if (setup_gl(dpy, win, vsync) != 0) return 1;
+    fprintf(stderr, "mirror %s: kms=%ux%u x11=%dx%d vsync=%s\n", disp, sw, sh, W, H, vsync ? "on" : "off");
     long frames = 0; double t0 = now_s(), tstat = t0;
     while (1) {
         drmModeCrtc *c = drmModeGetCrtc(drmfd, crtc);
@@ -141,11 +159,17 @@ int main(int argc, char **argv) {
         eglSwapBuffers(egld, surf);
         frames++;
         double now = now_s();
-        if (now - tstat >= 1.0) {
+        if (now - tstat >= stats) {
             fprintf(stderr, "mirror: %.1f fps\n", frames / (now - t0));
             tstat = now;
         }
-        usleep(15000);
+        if (duration > 0 && now - t0 >= duration) break;
+        if (fps_cap > 0) {
+            double target = t0 + frames / (double)fps_cap;
+            double wait = target - now;
+            if (wait > 0) usleep((useconds_t)(wait * 1e6));
+        }
     }
+    fprintf(stderr, "mirror: done %ld frames in %.2fs (%.1f fps)\n", frames, now_s() - t0, frames / (now_s() - t0));
     return 0;
 }

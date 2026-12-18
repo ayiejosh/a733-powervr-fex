@@ -1933,3 +1933,51 @@ Verified on the open stack:
   validated without the open GPU. The software fallbacks remain Xvfb +
   `tools/x11-screen-view.c` for X11-in-Wayland and the portal/SW bridge for Wayland-in-X11;
   they are slower and not a full drop-in for the GPU mirror.
+
+## Fullscreen fix and full benchmark matrix (2026-12-18)
+
+**Fullscreen fix:** launching Xwayland with `-fullscreen` triggers KWin direct scanout, which
+hides Xwayland's GLX/EGL surfaces from KMS capture and the GPU mirror. Use a **borderless
+full-size** Xwayland window instead: `xwayland-screen :8 fullscreen` sets `-geometry` to
+the current output size with no `-fullscreen` flag and no decorations. Verified at
+1280x1024: xeyes + glxgears fill the screen and are visible through the `:7` KMS mirror
+(and KWin screenshot), unlike the native `-fullscreen` mode. `native-fullscreen` is kept
+as an explicit unstable option.
+
+**Benchmark matrix** (`tools/bridge-bench.sh`, raw data in `benchmarks/bridge-bench-*.csv`):
+all 11 unique HDMI modes (640x480 … 4096x2160) x {windowed, borderless, fullscreen} x
+{vsync on, off} x both directions, 132 rows per pass.
+
+- Direction A = X11 app in Wayland: Xwayland GLX swap benchmark (`tools/x11-swap-bench.c`)
+  on `:8`, `vblank_mode` on/off.
+- Direction B = Wayland in X11: GPU `kms-x11-mirror` on `:8`, `--vsync on/off`, fps and CPU.
+- Pass 1 = native `-fullscreen`; pass 2 = the borderless-full-size fullscreen fix.
+- No failed cases in either pass. Vsync on: median ~59-60 fps both directions and modes,
+  dropping at 4K to ~48-54 fps (mirror) / ~55-80 fps with vsync off.
+  Vsync off: A reaches 29-928 fps across modes/resolutions; B reaches 23-581 fps, mirror
+  CPU ~44-62% at the highest rates. At 1280x1024 fixed: A 60/59.8/59.9 fps vsync-on and
+  457/452/447 fps vsync-off (windowed/borderless/fullscreen); B 58.8 fps vsync-on (mirror
+  CPU ~25-27%) and 334/352/330 fps vsync-off (~44-54% CPU).
+- Small resolutions show higher per-core CPU percentages in `ps` because the 2 s samples
+  include startup; the mirror's throughput scaling is visible in the fps columns.
+
+**Operational caveats found while running the matrix:**
+
+- Switching the KWin output mode repeatedly while Xwayland sessions are open can exhaust
+  CMA (`CmaFree` fell to ~68 kB) and make `kscreen-doctor` mode changes fail with
+  `DRM_IOCTL_MODE_CREATE_DUMB failed: Cannot allocate memory`. Killing the Xwayland
+  session frees the CMA, and a reboot restores it.
+- After a KWin mode change, `drm-capture :7` can hold a stale cached fb id and show a
+  frozen frame; restarting `crd-fallback-x7.service` (which restarts the capture) restores
+  the live `:7` image. `bridge-bench.sh` stops Xwayland between cases.
+- Mode switching is saved in `kwinoutputconfig.json`; the board was restored to
+  1280x1024@60 after the matrix.
+
+**App tests:**
+
+- X11-only app on Wayland: `xeyes` (and `glxgears`) ran on rootful Xwayland `:8` in
+  fullscreen borderless mode, visible in the `:7` capture; `xev` on `:8` received
+  Wayland-injected Escape, motion and button events.
+- Wayland-only app on X11: `weston-simple-shm` ran in the Wayland session and appeared in
+  the `:8` mirror output (Wayland desktop captured by `kms-x11-mirror`); the Xwayland
+  window itself is visible in the mirrored desktop, so the picture is recursive by design.
