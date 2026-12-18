@@ -1,0 +1,272 @@
+{
+  "timestamp": "2026-12-18T18:15:05Z",
+  "info": {
+    "uname": "6.6.98-8-aw2511",
+    "boot_mode": "open",
+    "driver": "powervr",
+    "cmdline": "root=UUID=REDACTED console=ttyAS0,115200n8 earlyprintk=sunxi-uart,0x2500000 rootwait clk_ignore_unused mac_addr=REDACTED mac1_addr=REDACTED quiet splash loglevel=4 rw earlycon consoleblank=0 console=tty1 coherent_pool=4M irqchip.gicv3_pseudo_nmi=0 cgroup_enable=cpuset cgroup_memory=1 cgroup_enable=memory swapaccount=1 kasan=off cma=256M",
+    "cpu_clk": {
+      "cpu0_khz": 1794000,
+      "cpu6_khz": 2002000,
+      "cpu7_khz": 2002000
+    },
+    "temps_c": {
+      "cpul_thermal_zone": 65.372,
+      "ddr_thermal_zone": 62.992,
+      "npu_thermal_zone": 63.302,
+      "cpub_thermal_zone": 65.608,
+      "gpu_thermal_zone": 64.015,
+      "cpul_idle_zone": 65.372,
+      "cpub_idle_zone": 65.608,
+      "skin_zone": 37.121
+    },
+    "binfmt_fex": "/opt/fex-test/bin/FEXInterpreter",
+    "gl_renderer": "zink Vulkan 1.3(PowerVR B-Series BXM-4-64 MC1 (IMAGINATION_OPEN_SOURCE_MESA))",
+    "gl_version": "3.3 (Core Profile) Mesa 26.3.0-devel (git-e72708923d)",
+    "vk_driver": "Mesa 26.3.0-devel (git-e72708923d)",
+    "vk_device": "PowerVR B-Series BXM-4-64 MC1",
+    "sysbench": "sysbench 1.0.20",
+    "loadavg": "3.48 4.03 4.87 5/805 388274"
+  },
+  "metrics": {
+    "cpu.1thread.big": {
+      "values": [
+        845.4,
+        845.63,
+        845.45
+      ],
+      "median": 845.45,
+      "min": 845.4,
+      "max": 845.63
+    },
+    "cpu.8thread": {
+      "values": [
+        3702.53,
+        3764.94,
+        3812.97
+      ],
+      "median": 3764.94,
+      "min": 3702.53,
+      "max": 3812.97
+    },
+    "gpu.glbench.loop4.Mpix": {
+      "values": [
+        5092.0,
+        5111.0,
+        5313.0
+      ],
+      "median": 5111.0,
+      "min": 5092.0,
+      "max": 5313.0
+    },
+    "gpu.glbench.loop16.Mpix": {
+      "values": [
+        1800.0,
+        1798.0,
+        1799.0
+      ],
+      "median": 1799.0,
+      "min": 1798.0,
+      "max": 1800.0
+    },
+    "gpu.glbench.loop64.Mpix": {
+      "values": [
+        469.0,
+        469.0,
+        469.0
+      ],
+      "median": 469.0,
+      "min": 469.0,
+      "max": 469.0
+    },
+    "gpu.glbench.loop256.Mpix": {
+      "values": [
+        108.0,
+        108.0,
+        108.0
+      ],
+      "median": 108.0,
+      "min": 108.0,
+      "max": 108.0
+    },
+    "gpu.vkmark.score": {
+      "values": [
+        851.0,
+        841.0,
+        857.0
+      ],
+      "median": 851.0,
+      "min": 841.0,
+      "max": 857.0
+    },
+    "gpu.glmark2_wayland.score": {
+      "values": [
+        496.0,
+        495.0
+      ],
+      "median": 495.5,
+      "min": 495.0,
+      "max": 496.0
+    },
+    "gpu.x11_swap.vsync_on.fps": {
+      "values": [
+        57.9,
+        58.5,
+        58.7
+      ],
+      "median": 58.5,
+      "min": 57.9,
+      "max": 58.7
+    },
+    "gpu.x11_swap.vsync_off.fps": {
+      "values": [
+        976.3,
+        954.9,
+        993.9
+      ],
+      "median": 976.3,
+      "min": 954.9,
+      "max": 993.9
+    },
+    "fex.hybrid.sha256_8192.MBps": {
+      "values": [
+        451.447998046875,
+        451.392001953125,
+        451.407998046875
+      ],
+      "median": 451.407998046875,
+      "min": 451.392001953125,
+      "max": 451.447998046875
+    },
+    "fex.hybrid.atomic.aligned.Mops": {
+      "values": [
+        152.15,
+        152.23,
+        152.18
+      ],
+      "median": 152.18,
+      "min": 152.15,
+      "max": 152.23
+    },
+    "fex.hybrid.atomic.unaligned.Mops": {
+      "values": [
+        61.57,
+        62.23,
+        61.59
+      ],
+      "median": 61.59,
+      "min": 61.57,
+      "max": 62.23
+    },
+    "fex.hybrid.atomic.split.Mops": {
+      "values": [
+        56.46,
+        56.47,
+        56.59
+      ],
+      "median": 56.47,
+      "min": 56.46,
+      "max": 56.59
+    },
+    "fex.hybrid.tcreate.nsop": {
+      "values": [
+        112468.0,
+        111890.0,
+        112728.0
+      ],
+      "median": 112468.0,
+      "min": 111890.0,
+      "max": 112728.0
+    },
+    "fex.hybrid.x87.RP0.nsiter": {
+      "values": [
+        77.2,
+        77.2,
+        76.9
+      ],
+      "median": 77.2,
+      "min": 76.9,
+      "max": 77.2
+    },
+    "fex.hybrid.x87.RP1.nsiter": {
+      "values": [
+        4.1,
+        4.1,
+        4.1
+      ],
+      "median": 4.1,
+      "min": 4.1,
+      "max": 4.1
+    },
+    "fex.old.sha256_8192.MBps": {
+      "values": [
+        238.112001953125,
+        238.12,
+        238.12
+      ],
+      "median": 238.12,
+      "min": 238.112001953125,
+      "max": 238.12
+    },
+    "fex.old.atomic.aligned.Mops": {
+      "values": [
+        152.34,
+        153.79,
+        152.31
+      ],
+      "median": 152.34,
+      "min": 152.31,
+      "max": 153.79
+    },
+    "fex.old.atomic.unaligned.Mops": {
+      "values": [
+        60.9,
+        61.51,
+        61.13
+      ],
+      "median": 61.13,
+      "min": 60.9,
+      "max": 61.51
+    },
+    "fex.old.atomic.split.Mops": {
+      "values": [
+        55.79,
+        56.52,
+        56.48
+      ],
+      "median": 56.48,
+      "min": 55.79,
+      "max": 56.52
+    },
+    "fex.old.tcreate.nsop": {
+      "values": [
+        121551.0,
+        106255.0,
+        106029.0
+      ],
+      "median": 106255.0,
+      "min": 106029.0,
+      "max": 121551.0
+    },
+    "fex.old.x87.RP0.nsiter": {
+      "values": [
+        77.2,
+        77.5,
+        77.5
+      ],
+      "median": 77.5,
+      "min": 77.2,
+      "max": 77.5
+    },
+    "fex.old.x87.RP1.nsiter": {
+      "values": [
+        4.0,
+        4.0,
+        4.0
+      ],
+      "median": 4.0,
+      "min": 4.0,
+      "max": 4.0
+    }
+  }
+}

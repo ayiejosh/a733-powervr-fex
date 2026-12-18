@@ -10,7 +10,8 @@
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; cd "$HERE"
 PIN="taskset -c 6,7"
-FEXI="${FEXI:-/opt/fex/bin/FEXInterpreter}"
+BINFMT_FEX="$(awk '/^interpreter /{print $2; exit}' /proc/sys/fs/binfmt_misc/FEX-x86_64 2>/dev/null || true)"
+FEXI="${FEXI:-${BINFMT_FEX:-/opt/fex-test/bin/FEXInterpreter}}"
 STOCK="$(ls /opt/fex/bin/FEXInterpreter.orig-* /opt/fex/bin/FEXInterpreter.prebuilt-* 2>/dev/null | head -1)"
 LD=/usr/local/lib
 num(){ grep -oE "$1" 2>/dev/null | grep -oE '[0-9.]+' | head -1; }
