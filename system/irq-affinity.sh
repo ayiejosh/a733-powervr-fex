@@ -1,6 +1,7 @@
 #!/bin/sh
 # Pin latency-critical IRQs away from CPU0 and keep constant samplers on little cores.
-# CPU0 was carrying 5.3M interrupts vs ~1.1M on the others (gpadc 2.6M + pvrsrvkm 1.5M).
+# CPU0 carried 5.8M GPU interrupts under the open driver (IRQ name "gpu") and 7M
+# sunxi-gpadc interrupts because this one-shot unit ran before those IRQs existed.
 # Re-applied every boot (IRQ numbers change), so this runs from a systemd unit.
 set -u
 set_irq() {
@@ -13,7 +14,8 @@ set_irq() {
     fi
   done
 }
-set_irq pvrsrvkm 6      # GPU: latency-critical, only fires while the GPU works
+set_irq gpu 6           # GPU under the open powervr driver
+set_irq pvrsrvkm 6      # GPU under the vendor driver
 set_irq ufshcd 7        # UFS storage: bursty I/O, benefits from a big core
 set_irq sunxi-gpadc 2   # constant ADC sampling: keep off CPU0 and off the big cores
 set_irq tcon3 3         # display controller

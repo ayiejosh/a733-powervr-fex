@@ -9,7 +9,7 @@ PUB=$BASE/integrity.pub
 
 PATHS=(
   /opt/mesa-native/lib/aarch64-linux-gnu/libvulkan_powervr_mesa.so
-  /opt/mesa-native/lib/aarch64-linux-gnu/libgallium-26.3.0-devel.so
+  /opt/mesa-native/lib/aarch64-linux-gnu/libgallium-26.3.2.so
   /opt/mesa-open/lib/aarch64-linux-gnu/libvulkan_powervr_mesa.so
   /usr/lib/xorg/modules/drivers/modesetting_drv.so
   /usr/local/bin/drm-capture

@@ -1,0 +1,177 @@
+{
+  "timestamp": "2026-12-19T01:04:00Z",
+  "note": "Recorded before FEX-2612.1 hybrid install and before GPU IRQ pin; CRD capture/hosts and browser stopped. CPU/GPU values from direct commands; FEX 2609 from bench/run.sh plus directed runs.",
+  "metrics": {
+    "cpu.1thread.big": {
+      "values": [
+        845.24,
+        844.4,
+        844.23
+      ],
+      "median": 844.4,
+      "min": 844.23,
+      "max": 845.24
+    },
+    "cpu.8thread": {
+      "values": [
+        3815.82,
+        3813.39,
+        3802.51
+      ],
+      "median": 3813.39,
+      "min": 3802.51,
+      "max": 3815.82
+    },
+    "gpu.glbench.loop4.Mpix": {
+      "values": [
+        5247.0,
+        5051.0
+      ],
+      "median": 5149.0,
+      "min": 5051.0,
+      "max": 5247.0
+    },
+    "gpu.glbench.loop16.Mpix": {
+      "values": [
+        1783.0,
+        1771.0
+      ],
+      "median": 1777.0,
+      "min": 1771.0,
+      "max": 1783.0
+    },
+    "gpu.glbench.loop64.Mpix": {
+      "values": [
+        468.0,
+        468.0
+      ],
+      "median": 468.0,
+      "min": 468.0,
+      "max": 468.0
+    },
+    "gpu.glbench.loop256.Mpix": {
+      "values": [
+        108.0,
+        108.0
+      ],
+      "median": 108.0,
+      "min": 108.0,
+      "max": 108.0
+    },
+    "gpu.vkmark.score": {
+      "values": [
+        863.0,
+        826.0
+      ],
+      "median": 844.5,
+      "min": 826.0,
+      "max": 863.0
+    },
+    "gpu.glmark2_wayland.score": {
+      "values": [
+        474.0,
+        498.0
+      ],
+      "median": 486.0,
+      "min": 474.0,
+      "max": 498.0
+    },
+    "gpu.x11_swap.vsync_on.fps": {
+      "values": [
+        58.1,
+        57.8,
+        57.9
+      ],
+      "median": 57.9,
+      "min": 57.8,
+      "max": 58.1
+    },
+    "gpu.x11_swap.vsync_off.fps": {
+      "values": [
+        951.7,
+        896.2,
+        911.2
+      ],
+      "median": 911.2,
+      "min": 896.2,
+      "max": 951.7
+    },
+    "fex.old.sha256_8192.MBps": {
+      "values": [
+        238.17,
+        238.18,
+        238.14
+      ],
+      "median": 238.17,
+      "min": 238.14,
+      "max": 238.18
+    },
+    "fex.old.atomic.unaligned.Mops": {
+      "values": [
+        61.1,
+        61.4,
+        61.8
+      ],
+      "median": 61.4,
+      "min": 61.1,
+      "max": 61.8
+    },
+    "fex.old.tcreate.nsop": {
+      "values": [
+        103354.0,
+        105059.0,
+        106061.0
+      ],
+      "median": 105059.0,
+      "min": 103354.0,
+      "max": 106061.0
+    },
+    "fex.old.x87.RP0.nsiter": {
+      "values": [
+        77.3,
+        77.3,
+        77.3
+      ],
+      "median": 77.3,
+      "min": 77.3,
+      "max": 77.3
+    },
+    "fex.old.x87.RP1.nsiter": {
+      "values": [
+        4.0,
+        4.0,
+        4.0
+      ],
+      "median": 4.0,
+      "min": 4.0,
+      "max": 4.0
+    },
+    "fex.2611-unpatched.sha256_8192.MBps": {
+      "values": [
+        451.4,
+        451.3
+      ],
+      "median": 451.35,
+      "min": 451.3,
+      "max": 451.4
+    },
+    "fex.2611-unpatched.atomic.unaligned.Mops": {
+      "values": [
+        0.75,
+        0.74
+      ],
+      "median": 0.745,
+      "min": 0.74,
+      "max": 0.75
+    },
+    "fex.2611-unpatched.tcreate.nsop": {
+      "values": [
+        708196.0,
+        689848.0
+      ],
+      "median": 699022.0,
+      "min": 689848.0,
+      "max": 708196.0
+    }
+  }
+}

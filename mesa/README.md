@@ -653,3 +653,15 @@ vendor driver.
   `textureSize()` and drew every WebGL canvas into the bottom-left quarter with smeared edges.
   Fixed for all stride textures; `open-driver-perf/tools/desktop-bench/dmabuf_probe.c` checks
   export, import, sampling and `textureSize()` of a shared buffer.
+
+
+## Port to stable Mesa 26.3.2 (2026-12-19)
+
+The local series above was based on Mesa main `9a2b374`. A stable port now lives at
+`../docs/MESA-26.3.2-PORT.md`: the 402 commits were reconstructed, their net diff
+(133 files) was 3-way applied onto tag `mesa-26.3.2`, 38 conflict hunks were resolved,
+and the result is [mesa-26.3.2-open-driver-all.patch](mesa-26.3.2-open-driver-all.patch).
+Build/install with [build-26.3.2.sh](build-26.3.2.sh) to `/opt/mesa-native`; it reports
+Vulkan 1.3.363, matches the previous Mesa on glbench/vkmark/glmark2-wayland, and is
+the installed active app GL/Vulkan stack after a verified cold boot. Keep
+`/opt/mesa-native.bak-2630-20261219` for rollback.

@@ -6,6 +6,11 @@ or open a "Benchmark result" issue) so we build a cross-board baseline.
 
 > Needs the vendor GPU stack in place (`../install.sh vendor`) for the GPU/Vulkan ones.
 
+For the **open stack** (open `powervr` + zink) use `bench/open-stack-perf.py`: it records
+the active Mesa/Vulkan/FEX versions, CPU sysbench, `glbench`/`vkmark`/`glmark2-wayland`,
+X11 swap throughput, and FEX 2609 vs 2612.1 hybrid metrics with medians. Run it with the
+desktop quiet (no CRD capture/browser) and save `--out bench/perf-results/<date>.json`.
+
 ## GPU vs CPU throughput (the headline 150–600× number)
 ```sh
 # GPU — GLES FBO ALU-loop shader, Mpix/s

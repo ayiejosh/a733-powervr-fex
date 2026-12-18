@@ -43,6 +43,16 @@ Knobs that were requested but are **not present** in this FEX build (confirmed v
 exists and gives a large win for legacy 64-bit-on-x87 code but is irrelevant to SSE-based
 64-bit apps — see `Config.json.example` and `../docs/BENCHMARKS.md`.
 
+## FEX-2612.1 hybrid (2026-12-19)
+
+The board now runs FEX-2612.1 rebuilt with the local atomic backpatch, thread-context
+pooling and SMC null-guard (`fex/patches/2612.1/`, build with `fex/build-fex-2612.sh`).
+It is installed at `/opt/fex-test` and registered by `/opt/fex/register-fex-binfmt.sh`
+(also update `fex-server.service` to the same `/opt/fex-test/bin/FEXServer`).
+Old `/opt/fex` (2609) remains as fallback. Measured on the board: OpenSSL SHA-256 238 ->
+451 MB/s, unaligned atomic ~61 Mops/s (unpatched 2612.1: 0.75), thread create/join
+~111k ns/op (unpatched: 700k). See `docs/PERF-2026-12-19.md`.
+
 ## FEX patches + config (validated wins)
 See [`patches/`](patches/) — local FEX patches developed on this board:
 - **Perf:** unaligned-atomic backpatch (**~88x**) + thread-context pooling (**~6.8x**).
